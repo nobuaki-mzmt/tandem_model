@@ -1,14 +1,22 @@
 
 # Parameters (edit as needed)
 
-alpha  = 0.03;  # coupling strength f-p
-delta  = 0.2;   # scaling of its own dynamics (selfishness of follower)
-lambda = 0.050; # memory retention
-mu     = 0.4;        # internal processing rate (0<mu<=1) of the follower
-gamma  = 0.26;   # 
+# sayomi
+alpha  = 0.03;  
+delta  = 0.2;   
+lambda = 0.050; 
+mu =0.6;        
+gamma = 0.26;
+
+alpha  = 0.9;   # coupling strength f-p
+delta  = 0.3;   # scaling of its own dynamics (selfishness of follower)
+lambda = 0.1;   # memory retention
+mu     = 0.9;   # internal processing rate (0<mu<=1) of the follower
+gamma  = 0.25;  # strength towartds P
+
 
 vL     = 1;     # leader speed
-steps  = 5000;  # steps
+steps  = 400;  # steps
 
 xL <- matrix(0, nrow = steps, ncol = 2)
 xP <- matrix(0, nrow = steps, ncol = 2)
@@ -23,6 +31,87 @@ xP[1,] <- xL[1,]
 xF[1,] <- matrix(runif(2), nrow = 1, ncol = 2)
 vF[1,] <- matrix(runif(2), nrow = 1, ncol = 2)
 y[1,]  <- c(0, 0)
+
+# Leader motion
+# Chaos parameters / state
+omegaMax = 0.35;                 # rad/step
+s = 0.1 + 0.8*runif(1);            # NEW: random s0 each run, avoids endpoints
+theta = 2*pi*runif(1);             # NEW (optional): random initial heading
+
+load("data_raw/ant-termite/coptotermes.RData")
+df_temp <- df %>% filter(ID == "172-170627-1") %>%
+  select(LeaderX, LeaderY)
+xL <- as.matrix(df_temp[1:steps,])
+
+xF[1,] <- xL[1,]
+xP[1,] <- xL[1,]
+
+
+alpha  = seq(0.1,0.9,0.2)
+delta  = seq(0.1,0.9,0.2)
+lambda = seq(0.1,0.9,0.2)
+mu     = seq(0.1,0.9,0.2)
+gamma  = seq(0.1,0.9,0.2)
+param_grid <- expand.grid(alpha=alpha, delta=delta, 
+                          lambda = lambda,
+                          mu = mu,
+                          gamma = gamma)
+f_move <- numeric(dim(param_grid)[1])
+for(i in 1:dim(param_grid)[1]){
+  alpha = param_grid$alpha[i]
+  delta = param_grid$delta[i]
+  lambda = param_grid$lambda[i]
+  mu    = param_grid$mu[i]
+  gamma = param_grid$gamma[i]
+  # Simulation loop
+  for(i_t in 2:steps){
+    # (1) Chaotic generator (Logistic Map)
+    #s <- 4 * s * (1 - s)
+    #s <- min(1 - 1e-12, max(1e-12, s))
+    #omega_t <- omegaMax * (2 * s - 1)
+    #theta <- (theta + omega_t) %% (2 * pi)
+    #n_theta = c(cos(theta), sin(theta))
+  
+    # (2) leader motion
+    #xL[i_t,] = xL[i_t-1,] + vL * n_theta;
+    
+    # (3) proxy
+    xP[i_t,] = (1 - lambda) * xP[i_t-1,] + lambda * xL[i_t,];
+    
+    # (4) internal response: process full displacement (not just longitudinal)
+    e = xP[i_t,] - xF[i_t-1,];
+    y[i_t,] = mu*y[i_t-1,] + gamma*e;          # y is the processed "desired displacement" vector
+    
+    # (6) follower motion (only once)
+    # actuation: move toward proxy using processed displacement
+    vF[i_t,] = delta*vF[i_t-1,] + alpha*y[i_t,];        # vF is a velocity vector
+    xF[i_t,] = xF[i_t-1,] + vF[i_t,];                   # update position once
+    
+    
+  }
+  
+  
+  file_name <- sprintf("output/test/a%.2f_d%.2f_l%.2f_m%.2f_g%.2f.pdf", 
+          alpha, delta, lambda, mu, gamma)
+  pdf(file_name,width = 4, height = 4)
+  plot(xL, type ="l")
+  points(xP, col = 2, type = "l")
+  points(xF, col = 3, type = "l")
+  title(file_name)
+  dev.off()
+  
+  f_move[i] <- sum(sqrt(apply(diff(xF)^2, 1, sum)))/sum(sqrt(apply(diff(xL)^2, 1, sum)))
+
+}
+
+
+param_grid$f_move <- f_move
+
+df_res <- param_grid %>% filter (f_move > 1) %>% select (alpha, delta, mu, gamma) 
+min(apply(df_res, 1, sum))
+
+dis_LF <- sqrt(apply((xL - xF)^2, 1, sum))
+plot(dis_LF)
 
 # Storage
 y_par <- matrix(0, nrow = steps, ncol = 1)
@@ -41,40 +130,7 @@ angle_PF <- matrix(0, nrow = steps, ncol = 1) # angle between (P-F) and n_theta 
 role_violation <- logical(steps) # rho_LF <= 0
 proxy_behind   <- logical(steps) # proj_PF < 0
 
-# Chaos parameters / state
-omegaMax = 0.35;                 # rad/step
-s = 0.1 + 0.8*runif(1);            # NEW: random s0 each run, avoids endpoints
-theta = 2*pi*runif(1);             # NEW (optional): random initial heading
 
-# Simulation loop
-for(i_t in 2:steps){
-  # (1) Chaotic generator (Logistic Map)
-  s <- 4 * s * (1 - s)
-  s <- min(1 - 1e-12, max(1e-12, s))
-  omega_t <- omegaMax * (2 * s - 1)
-  theta <- (theta + omega_t) %% (2 * pi)
-  n_theta = c(cos(theta), sin(theta))
-
-  # (2) leader motion
-  xL[i_t,] = xL[i_t-1,] + vL * n_theta;
-  
-  # (3) proxy
-  xP[i_t,] = (1 - lambda) * xP[i_t-1,] + lambda * xL[i_t,];
-  
-  # (4) internal response: process full displacement (not just longitudinal)
-  e = xP[i_t,] - xF[i_t-1,];
-  y[i_t,] = (1 - mu)*y[i_t-1,] + gamma*e;          # y is the processed "desired displacement" vector
-  
-  # (6) follower motion (only once)
-  # actuation: move toward proxy using processed displacement
-  vF[i_t,] = delta*vF[i_t-1,] + alpha*y[i_t,];        # vF is a velocity vector
-  xF[i_t,] = xF[i_t-1,] + vF[i_t,];                   # update position once
-  
-  
-}
-
-
-plot(xL)
 
 # (1) generator -> theta, n_theta
 

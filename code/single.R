@@ -33,6 +33,7 @@ df_solo <- list()
 df <- arrow::read_feather("data_raw/solo/Ret_spe_df.feather")
 df_solo[[length(df_solo) + 1]] <- create_df_solo(df, "Ret_spe")
 
+library(arrow)
 df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
 df_solo[[length(df_solo) + 1]] <- create_df_solo(df, "Cop_for")
 
