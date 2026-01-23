@@ -14,6 +14,7 @@ List tandem_sim(NumericMatrix xL,
   
   NumericVector tandem_prop_res(param_n);
   NumericVector follower_dis_res(param_n);
+  NumericVector ave_dis_res(param_n);
   
   for(int i_p = 0; i_p < param_n; ++i_p){
     //print(i_p)
@@ -28,6 +29,7 @@ List tandem_sim(NumericMatrix xL,
     
     int tandem_count = 0;
     double follower_dis = 0.0;
+    double dist_sum = 0.0;
     
     for(int i_t = 1; i_t < frames; i_t++){
       // (1) proxy: Leader position cue
@@ -62,6 +64,7 @@ List tandem_sim(NumericMatrix xL,
       double dx = xL(i_t, 0) - xF(i_t, 0);
       double dy = xL(i_t, 1) - xF(i_t, 1);
       double dist = std::sqrt(dx*dx + dy*dy);
+      dist_sum = dist_sum + dist;
       if(dist < tandem_thresh){
         tandem_count++;
       }
@@ -74,10 +77,13 @@ List tandem_sim(NumericMatrix xL,
     
     tandem_prop_res[i_p] = tandem_count / (frames - 1);
     follower_dis_res[i_p] = follower_dis;
+    ave_dis_res[i_p] = dist_sum / (frames - 1);
+    
   }
   return List::create(
     Named("tandem_prop") = tandem_prop_res,
-    Named("follower_dis") = follower_dis_res
+    Named("follower_dis") = follower_dis_res,
+    Named("ave_dis") = ave_dis_res
   );
 }
 

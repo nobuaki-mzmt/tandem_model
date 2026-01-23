@@ -1,348 +1,425 @@
-
+# package
+library(arrow)
 library(dplyr)
 library(purrr)
-
 library(ggplot2)
 
-
-data_summarize <- function(df_tra, df_ind, tandem_thresh = 2){
-  # obtain dis, step length
-  df_tra <- df_tra %>%
-    group_by(name) %>%
-    arrange(time, .by_group = TRUE) %>%
-    mutate(
-      dis = sqrt((x0 - x1)^2 + (y0 - y1)^2),
-      leader_step = if_else(
-        time == 0, NA_real_,
-        sqrt((x0 - lag(x0))^2 + (y0 - lag(y0))^2)
-      ),
-      follower_step = if_else(
-        time == 0, NA_real_,
-        sqrt((x1 - lag(x1))^2 + (y1 - lag(y1))^2)
-      )
-    ) %>%
-    ungroup()
-  
-  df_tra_scaled <- df_tra %>%
-    left_join(
-      df_ind %>%
-        mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
-        select(name, meanBL, species, study),
-      by = "name"
-    ) %>%
-    mutate(dis_scaled = dis / meanBL)
-  
-  df_sum <- df_tra_scaled %>% 
-    group_by(name) %>%
-    mutate(
-      total_time = max(time),
-      tandem_time = sum(dis_scaled < tandem_thresh) * 0.2
-    ) %>% ungroup() %>%
-    filter(dis_scaled < tandem_thresh) %>%
-    group_by(name) %>%
-    summarise(
-      leader_dis_total = sum(leader_step, na.rm = T),
-      follower_dis_total = sum(follower_step, na.rm = T),
-      total_time = first(total_time),
-      tandem_time = first(tandem_time),
-      species = first(species),
-      study = first(study))
-
-  return(df_sum)
-}
-
-
-# data formating
-classify_species <- function(name) {
-  case_when(str_detect(name, "CF_|Cf_") ~ "Cop_for",
-            str_detect(name, "CG_|Cg_") ~ "Cop_ges",
-            str_detect(name, "Rs_") ~ "Ret_spe",
-            TRUE ~ "others")
-}
-
-df_sum_list <- list()
-
-
-## Data summarized in Mizumoto et al 2024 Behav Ecol
-file_place <- "data_raw/Florida/data_fmt/"
-# I do not use the data from Mizumoto et al 2024 BehavEcol as I do not distinguish leader and follower
-
-# data from Mizumoto et al 2021 PRSB 
-load(paste0(file_place, "data_trajectory_Mizumoto-etal-2021_PRSB.rda"))
-df_ind <- df_ind %>% mutate(
-  species = classify_species(name),
-  study = "Mizumoto_PRSB_2021"
-)
-df_sum_list[[length(df_sum_list) + 1]] <- 
-  data_summarize(df_tra, df_ind, tandem_thresh = 2)
-
-# data from Mizumoto et al 2020 JAE
-load(paste0(file_place, "data_trajectory_Mizumoto-etal-2020_JAE.rda"))
-df_ind <- df_ind %>% mutate(
-  species = classify_species(name),
-  study = "Mizumoto_JAE_2020"
-)
-df_sum_list[[length(df_sum_list) + 1]] <- 
-  data_summarize(df_tra, df_ind, tandem_thresh = 2)
-
-## Data summarized at Mizumoto et al 2023 iScience
-bodylength = c(10.54032, 2.34, 8.89, 5.5)
-names(bodylength) = c("Dia_sp", "Tem_rut", "Cop_for", "Ret_spe")
-make_df_tra_iscience <- function(df){
-  df %>% filter(Frame %% step == 0) %>%
-    transmute(
-      name = ID,
-      time = Frame / 30,
-      x0 = LeaderX,
-      y0 = LeaderY,
-      x1 = FollowerX,
-      y1 = FollowerY
-    )
-}
-make_df_ind_iscience <- function(df_tra, species_name, study_name) {
-  bl <- as.numeric(bodylength[species_name])
-  tibble(
-    name = unique(df_tra$name),
-    bodyLength0 = bl,
-    bodyLength1 = bl,
-    species = species_name,
-    study = study_name
-  )
-}
-dt <- 0.2
-step <- dt * 30
-
-run_dataset <- function(df, species, paper) {
-  df_tra <- make_df_tra_iscience(df)
-  df_ind <- make_df_ind_iscience(df_tra, species, paper)
-  data_summarize(df_tra, df_ind, tandem_thresh = 2)
-}
-
-load("data_raw/ant-termite/coptotermes.RData")
-df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Cop_for", "Mizumoto_SciAd_2019")
-
-load("data_raw/ant-termite/reticulitermes.RData")
-df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Ret_spe", "Mizumoto_SciAd_2019")
-
-load("data_raw/ant-termite/temnothorax.RData")
-df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Tem_rut", "Valentini_eLife_2020")
-
-load("data_raw/ant-termite/diacamma.rda")
-df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Dia_sp", "Mizumoto_iScience_2023")
-
-# Data from Mizumoto and Reiter 2025
-make_df_tra <- function(df){
-  df %>% filter(frame %% step == 0) %>%
-    transmute(
-      name = video,
-      time = frame / 30,
-      x0 = fBody_x,
-      y0 = fBody_y,
-      x1 = mBody_x,
-      y1 = mBody_y
-    )
-}
-
-make_df_ind <- function(df, species_name, study_name) {
-  euclid <- function(x1, y1, x2, y2) sqrt((x1 - x2)^2 + (y1 - y2)^2)
-  
-  df %>%
-    mutate(
-      name = video,
-      bodyLength0 = euclid(fHead_x, fHead_y, fBody_x, fBody_y) +
-        euclid(fBody_x, fBody_y, fTip_x, fTip_y),
-      bodyLength1 = euclid(mHead_x, mHead_y, mBody_x, mBody_y) +
-        euclid(mBody_x, mBody_y, mTip_x, mTip_y)
-    ) %>%
-    group_by(name) %>%
-    summarise(
-      bodyLength0 = mean(bodyLength0, na.rm = TRUE),
-      bodyLength1 = mean(bodyLength1, na.rm = TRUE),
-      species = species_name,
-      study = study_name,
-      .groups = "drop"
-    )
-}
-
-df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Cop_for_df.feather")
-df_tra <- make_df_tra(df)
-df_ind <- make_df_ind(df, "Cop_for", "Mizumoto_2025_JRSI")
-df_sum_list[[length(df_sum_list) + 1]] <- 
-  data_summarize(df_tra, df_ind, tandem_thresh = 2)
-
-df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Ret_spe_df.feather")
-df_tra <- make_df_tra(df)
-df_ind <- make_df_ind(df, "Cop_for", "Mizumoto_2025_JRSI")
-df_sum_list[[length(df_sum_list) + 1]] <- 
-  data_summarize(df_tra, df_ind, tandem_thresh = 2)
-
-
-## Mizumoto and Bourguignon 2022 Ecol Entomol
-load("data_raw/LDtandem/tandem.all.rda")
-
-df_tra <- map2_df( # provide .x and .y and then run ~ to combine together
-  df.all$meta[[2]], 1:length(df.all$meta[[2]]),  # treatment & index
-  ~{
-    if(.x == "Dark") return(NULL)
-    v <- .y
-    d <- df.all[[2]][[v]]
+tandem_thresh <- 2
+# helper functions
+{
+  # data summarize after obtaining 
+  # formatted trajectory data = df_tra 
+  # meta data = df_ind
+  data_summarize <- function(df_tra, df_ind, tandem_thresh){
+    # obtain dis, step length
+    df_tra <- df_tra %>%
+      group_by(name) %>%
+      arrange(time, .by_group = TRUE) %>%
+      mutate(
+        dis = sqrt((x0 - x1)^2 + (y0 - y1)^2),
+        leader_step = if_else(
+          time == 0, NA_real_,
+          sqrt((x0 - lag(x0))^2 + (y0 - lag(y0))^2)
+        ),
+        follower_step = if_else(
+          time == 0, NA_real_,
+          sqrt((x1 - lag(x1))^2 + (y1 - lag(y1))^2)
+        )
+      ) %>%
+      ungroup()
     
-    name <- paste(df.all$meta[[1]][v], df.all$meta[[3]][v], 
-                  df.all$meta[[4]][v], sep = "_")
+    df_tra_scaled <- df_tra %>%
+      left_join(
+        df_ind %>%
+          mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
+          select(name, meanBL, species, study),
+        by = "name"
+      ) %>%
+      mutate(dis_scaled = dis / meanBL)
     
-    tibble(
-      name = name, time = d[,1,1],
-      x0 = d[,2,1], y0 = d[,3,1],
-      x1 = d[,2,2], y1 = d[,3,2]
-    )
+    df_sum <- df_tra_scaled %>% 
+      group_by(name) %>%
+      mutate(
+        total_time  = max(time) + 0.2,
+        tandem_time = sum(dis_scaled < tandem_thresh) * 0.2
+      ) %>% ungroup() %>%
+      filter(dis_scaled < tandem_thresh) %>%
+      group_by(name) %>%
+      summarise(
+        leader_dis_total = sum(leader_step, na.rm = T),
+        follower_dis_total = sum(follower_step, na.rm = T),
+        total_time = first(total_time),
+        tandem_time = first(tandem_time),
+        species = first(species),
+        study = first(study))
+  
+    return(df_sum)
   }
-)
-
-df_ind <- tibble( name = unique(df_tra$name)) %>%
-  mutate(
-    species = classify_species(name),
-    study = "Mizumoto_EcolEnt_2022",
-    bodyLength0 = bodylength[species],
-    bodyLength1 = bodylength[species]
-  ) %>%
-  select(name, bodyLength0, bodyLength1, species, study)
-
-df_sum_list[[length(df_sum_list) + 1]] <- 
-  data_summarize(df_tra, df_ind, tandem_thresh = 2)
-
-## not use the species who shows both male leader and female leader: Glypto and Hodotermopsis
-
-## Carroll et al., 2026 Proceedings B
-if(F){
-  load("data_raw/AUS/df_comp.rda")
-  load("data_raw/AUS/combined_bodysize.rda")
-  df_ind <- combined_bodysize_data %>%
-    filter(!str_detect(video, "_FwM_")) %>%
-    transmute(
-      name = video,
-      bodyLength0 = female,
-      bodyLength1 = male,
-      species = str_extract(video, "^[^_]+_[^_]+"),
-      study = "Carroll_2025_PRSB"
-    )
-  df_tra <- df_comp %>% 
-    filter(!str_detect(video, "_FwM_")) %>% 
-    transmute(
-      name = video,
-      time = time,
-      x0 = fx, y0 = fy, x1 = mx, y1 = my
-    )
-  df_sum <- data_summarize(df_tra, df_ind, tandem_thresh = 2)
-  df_sum_all <- rbind(df_sum, df_sum_all)
+  
+  # data formatting
+  classify_species <- function(name) {
+    case_when(str_detect(name, "CF_|Cf_") ~ "Cop_for",
+              str_detect(name, "CG_|Cg_") ~ "Cop_ges",
+              str_detect(name, "Rs_") ~ "Ret_spe",
+              TRUE ~ "others")
+  }
 }
+
+# data summary
+{
+  # Paired tandem
+  {
+    df_sum_list <- list()
+    
+    ## Data summarized in Mizumoto et al 2024 Behav Ecol
+    {
+      file_place <- "data_raw/Florida/data_fmt/"
+      # I do not use the data from Mizumoto et al 2024 BehavEcol as I do not distinguish leader and follower
+      
+      # data from Mizumoto et al 2021 PRSB 
+      load(paste0(file_place, "data_trajectory_Mizumoto-etal-2021_PRSB.rda"))
+      df_ind <- df_ind %>% mutate(
+        species = classify_species(name),
+        study = "Mizumoto_PRSB_2021"
+      )
+      df_sum_list[[length(df_sum_list) + 1]] <- 
+        data_summarize(df_tra, df_ind, tandem_thresh)
+      save(df_tra, df_ind, file = "data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
+      
+      # data from Mizumoto et al 2020 JAE
+      load(paste0(file_place, "data_trajectory_Mizumoto-etal-2020_JAE.rda"))
+      df_ind <- df_ind %>% mutate(
+        species = classify_species(name),
+        study = "Mizumoto_JAE_2020"
+      )
+      df_ind$name <- paste(df_ind$name, "JAE", sep = "_")
+      df_tra$name <- paste(df_tra$name, "JAE", sep = "_")
+      df_sum_list[[length(df_sum_list) + 1]] <- 
+        data_summarize(df_tra, df_ind, tandem_thresh)
+      save(df_tra, df_ind, file = "data_fmt/stan_traj/stan_trajectory_Mizumoto-JAE-2020_PRSB.rda")
+    }
+    
+    ## Data summarized at Mizumoto et al 2023 iScience
+    {
+      bodylength = c(10.54032, 2.34, 8.89, 5.5)
+      names(bodylength) = c("Dia_sp", "Tem_rut", "Cop_for", "Ret_spe")
+      make_df_tra_iscience <- function(df){
+        df %>% filter(Frame %% step == 0) %>%
+          transmute(
+            name = ID,
+            time = Frame / 30,
+            x0 = LeaderX,
+            y0 = LeaderY,
+            x1 = FollowerX,
+            y1 = FollowerY
+          )
+      }
+      make_df_ind_iscience <- function(df_tra, species_name, study_name) {
+        bl <- as.numeric(bodylength[species_name])
+        tibble(
+          name = unique(df_tra$name),
+          bodyLength0 = bl,
+          bodyLength1 = bl,
+          species = species_name,
+          study = study_name
+        )
+      }
+      dt <- 0.2
+      step <- dt * 30
+      
+      run_dataset <- function(df, species, paper) {
+        df_tra <- make_df_tra_iscience(df)
+        df_ind <- make_df_ind_iscience(df_tra, species, paper)
+        save(df_tra, df_ind, file =
+               sprintf("data_fmt/stan_traj/stan_trajectory_%s_%s.rda", paper, species)
+        )
+        data_summarize(df_tra, df_ind, tandem_thresh)
+        
+      }
+      
+      load("data_raw/ant-termite/coptotermes.RData")
+      df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Cop_for", "Mizumoto_SciAd_2019")
+      
+      load("data_raw/ant-termite/reticulitermes.RData")
+      df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Ret_spe", "Mizumoto_SciAd_2019")
+      
+      load("data_raw/ant-termite/temnothorax.RData")
+      df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Tem_rut", "Valentini_eLife_2020")
+      
+      load("data_raw/ant-termite/diacamma.rda")
+      df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Dia_sp", "Mizumoto_iScience_2023")
+    }
+    
+    # Data from Mizumoto and Reiter 2025
+    {
+      make_df_tra <- function(df){
+        df %>% filter(frame %% step == 0) %>%
+          transmute(
+            name = video,
+            time = frame / 30,
+            x0 = fBody_x,
+            y0 = fBody_y,
+            x1 = mBody_x,
+            y1 = mBody_y
+          )
+      }
+      
+      make_df_ind <- function(df, species_name, study_name) {
+        euclid <- function(x1, y1, x2, y2) sqrt((x1 - x2)^2 + (y1 - y2)^2)
+        
+        df %>%
+          mutate(
+            name = video,
+            bodyLength0 = euclid(fHead_x, fHead_y, fBody_x, fBody_y) +
+              euclid(fBody_x, fBody_y, fTip_x, fTip_y),
+            bodyLength1 = euclid(mHead_x, mHead_y, mBody_x, mBody_y) +
+              euclid(mBody_x, mBody_y, mTip_x, mTip_y)
+          ) %>%
+          group_by(name) %>%
+          summarise(
+            bodyLength0 = mean(bodyLength0, na.rm = TRUE),
+            bodyLength1 = mean(bodyLength1, na.rm = TRUE),
+            species = species_name,
+            study = study_name,
+            .groups = "drop"
+          )
+      }
+      
+      df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Cop_for_df.feather")
+      df_tra <- make_df_tra(df)
+      df_ind <- make_df_ind(df, "Cop_for", "Mizumoto_2025_JRSI")
+      df_sum_list[[length(df_sum_list) + 1]] <- 
+        data_summarize(df_tra, df_ind, tandem_thresh)
+      save(df_tra, df_ind, file = "data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
+      
+      df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Ret_spe_df.feather")
+      df_tra <- make_df_tra(df)
+      df_ind <- make_df_ind(df, "Ret_spe", "Mizumoto_2025_JRSI")
+      df_sum_list[[length(df_sum_list) + 1]] <- 
+        data_summarize(df_tra, df_ind, tandem_thresh)
+      save(df_tra, df_ind, file = "data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
+    }
+    
+    ## Mizumoto and Bourguignon 2022 Ecol Entomol
+    {
+      load("data_raw/LDtandem/tandem.all.rda")
+      
+      df_tra <- map2_df( # provide .x and .y and then run ~ to combine together
+        df.all$meta[[2]], 1:length(df.all$meta[[2]]),  # treatment & index
+        ~{
+          if(.x == "Dark") return(NULL)
+          v <- .y
+          d <- df.all[[2]][[v]]
+          
+          name <- paste(df.all$meta[[1]][v], df.all$meta[[3]][v], 
+                        df.all$meta[[4]][v], sep = "_")
+          
+          tibble(
+            name = name, time = d[,1,1],
+            x0 = d[,2,1], y0 = d[,3,1],
+            x1 = d[,2,2], y1 = d[,3,2]
+          )
+        }
+      )
+      
+      df_ind <- tibble( name = unique(df_tra$name)) %>%
+        mutate(
+          species = classify_species(name),
+          study = "Mizumoto_EcolEnt_2022",
+          bodyLength0 = bodylength[species],
+          bodyLength1 = bodylength[species]
+        ) %>%
+        select(name, bodyLength0, bodyLength1, species, study)
+      
+      df_sum_list[[length(df_sum_list) + 1]] <- 
+        data_summarize(df_tra, df_ind, tandem_thresh)
+      save(df_tra, df_ind, file = "data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
+      
+    }
+    
+    ## not use the species who shows both male leader and female leader: 
+    ## e.g., Glypto and Hodotermopsis
+    
+    ## Carroll et al., 2026 Proceedings B
+    if(F){
+      load("data_raw/AUS/df_comp.rda")
+      load("data_raw/AUS/combined_bodysize.rda")
+      df_ind <- combined_bodysize_data %>%
+        filter(!str_detect(video, "_FwM_")) %>%
+        transmute(
+          name = video,
+          bodyLength0 = female,
+          bodyLength1 = male,
+          species = str_extract(video, "^[^_]+_[^_]+"),
+          study = "Carroll_2025_PRSB"
+        )
+      df_tra <- df_comp %>% 
+        filter(!str_detect(video, "_FwM_")) %>% 
+        transmute(
+          name = video,
+          time = time,
+          x0 = fx, y0 = fy, x1 = mx, y1 = my
+        )
+      df_sum <- data_summarize(df_tra, df_ind, tandem_thresh)
+      df_sum_all <- rbind(df_sum, df_sum_all)
+    }
+    
+    df_pair <- bind_rows(df_sum_list)
+  }
+  
+  # Solo termite
+  {
+    dt <- 0.2
+    step <- dt * 30
+    
+    create_df_solo <- function(df, species){ 
+      df <- df %>% filter(frame %% step == 0) %>%
+        group_by(video) %>%
+        mutate(
+          head_step = if_else(
+            frame == 0, NA_real_,
+            sqrt((Head_x - lag(Head_x))^2 + (Head_y - lag(Head_y))^2)
+          ),
+          tip_step = if_else(
+            frame == 0, NA_real_,
+            sqrt((Tip_x - lag(Tip_x))^2 + (Tip_y - lag(Tip_y))^2)
+          )
+        ) %>%
+        ungroup()
+      
+      df_sum <- df %>% 
+        group_by(video) %>%
+        summarise(
+          head_dis_total = sum(head_step, na.rm = T),
+          tip_dis_total = sum(tip_step, na.rm = T)
+        )
+      
+      df_sum$species <- species
+      df_sum
+    }
+    
+    df_solo <- list()
+    
+    df <- arrow::read_feather("data_raw/solo/Ret_spe_df.feather")
+    df_solo[[length(df_solo) + 1]] <- create_df_solo(df, "Ret_spe")
+    
+    df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
+    df_solo[[length(df_solo) + 1]] <- create_df_solo(df, "Cop_for")
+    
+    df_solo <- bind_rows(df_solo)
+  }
+  
+  save(df_pair, df_solo, file = "data_fmt/dis_comp.rda")  
+}
+
 
 ## plot
-df_sum_all <- bind_rows(df_sum_list)
+load("data_fmt/dis_comp.rda")
 
-ggplot(df_sum_all, aes(fill = species, x = total_time)) +
-  geom_histogram() +
-  facet_wrap(~species)
 
-ggplot(df_sum_all, aes(x = species, y = tandem_time/total_time)) +
-  geom_point() 
+species_level <- c("Ret_spe", "Cop_for", "Cop_ges", "Dia_sp", "Tem_rut")
 
-#ggplot(subset(df_sum_all, tandem_time/total_time > 0.5),
-ggplot(df_sum_all, 
+species_labels <- c(
+  "Ret_spe"  = "R. speratus",
+  "Cop_for"  = "C. formosanus",
+  "Cop_ges"  = "C. gestroi",
+  "Dia_sp"   = "D. indicum",
+  "Tem_rut"  = "T. rugatulus"
+)
+df_pair$species <- factor(df_pair$species, levels = species_level)
+df_solo$species <- factor(df_solo$species, levels = species_level)
+
+
+ggplot(df_pair, aes(x = species, y = tandem_time / total_time)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
+  geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
+  scale_x_discrete(labels = species_labels) +
+  scale_y_continuous(labels = scales::percent, breaks = c(0,0.5,1)) +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = "", y = "Proportion of tandem time") +
+  theme_classic() +
+  theme(
+    axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
+    aspect.ratio = 3/4
+  )
+ggsave("output/comp_tandem_time.pdf",  
+       device = cairo_pdf, family = "Arial",
+       width = 4, height = 3)
+
+species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
+
+ggplot(df_pair %>% filter(species %in% c("Cop_for", "Ret_spe")), 
        aes(follower_dis_total / leader_dis_total)) +
   geom_histogram(
-    aes(y = after_stat(ncount)),
-    binwidth = 0.01,
-    boundary = 0) +
-  scale_x_continuous(limits = c(0.85, 1.15)) +
-  #scale_x_continuous(limits = c(0.75, 1.25)) +
-  #scale_x_continuous(limits = c(0.5, 1.5)) +
-  geom_vline(xintercept = 1, col = "red", alpha = .6) + 
-  theme_minimal()+
-  theme(aspect.ratio = 3/5) +
-  labs(x = "Follower dis / Leader dis",
-       y = "ncount",
-       title = "within 2 body length") + 
-  facet_wrap(species~.)
+    aes(y = after_stat(ncount), fill = species), 
+    binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
+  facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+  scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+  scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = species_color) +
+  geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+  labs(x = "Follower / Leader",
+       y = "Scaled count") +#, title = "within 2 body length") +
+  theme_bw(base_size = 7) +
+  theme(aspect.ratio = 2/3,
+        legend.position = "none",
+        panel.grid = element_blank(),
+        strip.text = element_text(face = "italic", size = 8),
+        strip.background = element_blank())  
+ggsave("output/main_tandem_dis.pdf",  
+       device = cairo_pdf, family = "Arial",
+       width = 4, height = 2.5)
 
-
-ggplot(subset(df_sum_all, species == "Cop_for" | species == "Ret_spe"), 
-       aes(follower_dis_total / leader_dis_total)) +
+ggplot(df_solo, aes(x = tip_dis_total/head_dis_total)) +
   geom_histogram(
-    aes(y = after_stat(ncount)),
-    binwidth = 0.01,
-    boundary = 0) +
-  #scale_x_continuous(limits = c(0.85, 1.15)) +
-  scale_x_continuous(limits = c(0.75, 1.25)) +
-  #scale_x_continuous(limits = c(0.5, 1.5)) +
-  geom_vline(xintercept = 1, col = "red", alpha = .6) + 
-  theme_minimal()+
-  theme(aspect.ratio = 3/5) +
-  labs(x = "Follower dis / Leader dis",
-       y = "ncount",
-       title = "within 2 body length") + 
-  facet_wrap(species~., ncol = 1)
+    aes(y = after_stat(ncount), fill = species), 
+    binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
+  facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+  scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+  scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = species_color) +
+  geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+  labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
+  theme_bw(base_size = 7) +
+  theme(
+    aspect.ratio = 2/3, 
+    legend.position = "none",
+    panel.grid = element_blank(),
+    strip.text = element_text(face = "italic", size = 8),
+    strip.background = element_blank()
+  )
+ggsave("output/main_solo_dis.pdf",  
+       device = cairo_pdf, family = "Arial",
+       width = 4, height = 2.5)
 
-ggplot(subset(df_sum_all, species != "Cop_for" & species != "Ret_spe"), 
-       aes(follower_dis_total / leader_dis_total)) +
+
+ggplot(df_pair %>% filter(!(species %in% c("Cop_for", "Ret_spe"))),
+       aes(x = follower_dis_total / leader_dis_total)) +
   geom_histogram(
-    aes(y = after_stat(ncount)),
+    aes(y = after_stat(ncount), fill = species),
     binwidth = 0.01,
-    boundary = 0) +
-  #scale_x_continuous(limits = c(0.85, 1.15)) +
-  scale_x_continuous(limits = c(0.75, 1.25)) +
-  #scale_x_continuous(limits = c(0.5, 1.5)) +
-  geom_vline(xintercept = 1, col = "red", alpha = .6) + 
-  theme_minimal()+
-  theme(aspect.ratio = 3/5) +
-  labs(x = "Follower dis / Leader dis",
-       y = "ncount",
-       title = "within 2 body length") + 
-  facet_wrap(species~., ncol = 1)
-
-
-
-ggplot(df_sum_all, 
-       aes(y = tandem_time/total_time, x = follower_dis_total / leader_dis_total, col = species)) +
-  geom_point()
-  scale_x_continuous(limits = c(0.85, 1.15)) +
-  #scale_x_continuous(limits = c(0.75, 1.25)) +
-  #scale_x_continuous(limits = c(0.5, 1.5)) +
-  geom_vline(xintercept = 1, col = "red", alpha = .6) + 
-  theme_minimal()+
-  theme(aspect.ratio = 3/5) +
-  labs(x = "Follower dis / Leader dis",
-       y = "ncount",
-       title = "within 2 body length") + 
-  facet_wrap(species~.)
-
-
-df_sum <- data_summarize(df_tra, df_ind)
-
-load(paste0(file_place, "data_trajectory.rda"))
-library(stringr)
-df_ind <- df_ind %>% filter(!str_detect(name, "FF|MM"))
-df_tra <- df_tra %>% filter(!str_detect(name, "FF|MM"))
-
-df_sum <- data_summarize(df_tra, df_ind)
-
-
-ggplot(df_sum, aes(follower_dis_total / leader_dis_total)) +
-  geom_histogram(
-                 aes(y = after_stat(ncount)),
-                 binwidth = 0.01,
-                 boundary = 0) +
-  scale_x_continuous(limits = c(0,2)) +
-  geom_vline(xintercept = 1)
-
-ggplot(df_sum, aes(log(fol_dis_total / lea_dis_total))) +
-  geom_histogram(
-    aes(y = after_stat(density)),
-    binwidth = 0.01,
-    boundary = 0
+    boundary = 0,
+    color = "white",
+    linewidth = 0.2,
+    alpha = 0.8
   ) +
-  geom_vline(xintercept = 0, linetype = "dashed")
-
-ggplot(df_sum, aes(fol_dis_total / lea_dis_total)) +
-  stat_ecdf() +
-  scale_x_log10() +
-  geom_vline(xintercept = 1, linetype = "dashed")
+  facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+  scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+  scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_brewer(palette = "Set2") + 
+  geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+  labs(
+    x = "Follower / Leader",
+    y = "Scaled Count"
+  ) +
+  theme_bw() +
+  theme(
+    aspect.ratio = 2/3,
+    legend.position = "none",
+    panel.grid = element_blank(),
+    strip.text = element_text(face = "italic", size = 9),
+    strip.background = element_blank()
+  )
+ggsave("output/other_pair_dis.pdf",  
+       device = cairo_pdf, family = "Arial",
+       width = 4, height = 7.5)
