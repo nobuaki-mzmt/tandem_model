@@ -7,6 +7,9 @@
   library(tidyr)
   library(tidyverse)
   
+  library(patchwork)
+  library(viridis)
+  
   sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
             verbose = TRUE)
   
@@ -14,27 +17,29 @@
   euclid_dis <- function(x0, y0, x1, y1){
     sqrt((x0-x1)*(x0-x1) + (y0-y1)*(y0-y1))
   }
+  
 }
-library(patchwork)
 
 # parameters
 {
-  p_min <- 0.05
-  p_max <- 0.95
-  p_len <- 19
-  
   # λ: cue deposition rate 0 < λ < 1; 
   # 0 => no cue from leader; 1 => only current information
-  lambda_list = c( seq(0.01, 0.09, 0.01), 
-    seq(0.1, 0.5, 0.05), 0.8, 0.95); 
+  lambda_list = c( seq(0.01, 0.29, 0.01), 
+                   seq(0.3, 0.95, 0.05)); 
+  
+  p_min <- 0.01
+  p_max <- 0.99
+  p_len <- 99
+  
+  lambda_list = seq(p_min, p_max, length = p_len); 
   
   # μ cue process rate 0 < μ < 1; 
   # 0 => no cue incorporation; 1 => only use current cue
-  mu_list     = seq(p_min, p_max, length = 19); 
+  mu_list     = seq(p_min, p_max, length = p_len); 
   
   # α: locomotor update rate 0 < α < 1; 
   # 0 => follower is independent; 1 => follower isnt affected by previous motion
-  alpha_list  = seq(p_min, p_max, length = 19); 
+  alpha_list  = seq(p_min, p_max, length = p_len); 
   
   param_grid <- expand.grid(alpha  = alpha_list,
                             lambda = lambda_list,
@@ -46,7 +51,7 @@ library(patchwork)
 }
 
 # Simulation code
-sim_run <- function(df, id_list, tandem_thresh){
+sim_run <- function(df, id_list, thresh_max, thresh_min){
   # main loop
   res_list <- NULL
   i_res = 1
@@ -60,15 +65,16 @@ sim_run <- function(df, id_list, tandem_thresh){
     for(i_v in seq_along(id_list)){
       
       # initialization
-      df_temp <- df %>% filter(ID == id_list[i_v]) %>%
-        select(LeaderX, LeaderY)
+      df_temp <- df %>% filter(name == id_list[i_v]) %>%
+        dplyr::select(x0, y0)
       xL <- as.matrix(df_temp)
       leader_dis <- sum(sqrt(apply(diff(xL)^2, 1, sum)))
       
       # param loop
       res_loop <- tandem_sim(matrix(xL, ncol = 2),
                          as.matrix(param_grid, ncol = 3),
-                         tandem_thresh)
+                         thresh_max = as.numeric(thresh_max), 
+                         thresh_min = as.numeric(thresh_min))
       
       df_res <- data.frame( param_grid,
                   tandem_prop = res_loop$tandem_prop,
@@ -76,6 +82,7 @@ sim_run <- function(df, id_list, tandem_thresh){
                   leader_dis,
                   mean_dis = res_loop$ave_dis)
       df_res$video <- id_list[i_v]
+      df_res <- df_res %>% filter(tandem_prop > 0)
       res_list[[i_res]] <- df_res
       i_res <- i_res+ 1
       p(message = sprintf("Processing pair %s", i_v))
@@ -90,178 +97,184 @@ sim_run <- function(df, id_list, tandem_thresh){
 {
   list_param <- NULL
   
-  # Input head trajectory and obtain the best parameter sets
-  {
-    head_param <- function(df, species){
-      df <- df %>% filter(frame %% 6 == 0) %>%
-        rename(LeaderX = Head_x, LeaderY = Head_y, ID = video)
+  param_SA <- function(df, species_focal, data_type){
+      print(sprintf("working on %s %s", species_focal, data_type))
       
-      id_list <- unique(df$ID)
-      tandem_thresh <- max(euclid_dis(df$LeaderX, df$LeaderY, df$Tip_x, df$Tip_y))
+      id_list <- unique(df$name)
       
-      df_res <- sim_run(df, id_list, tandem_thresh)
+      partner_dis <- euclid_dis(df$x0, df$y0, df$x1, df$y1)
       
-      load("data_fmt/dis_comp.rda")
-      df_emp <- df_solo %>% filter(species == species) %>% 
-        mutate(dis_ratio_emp = tip_dis_total/head_dis_total) %>%
-        select(video, dis_ratio_emp)
+      thresh_max <- quantile(partner_dis, probs = 0.9, na.rm = FALSE)
+      thresh_min <- quantile(partner_dis, probs = 0.1, na.rm = FALSE)
+      truehist(partner_dis, xlim = c(0,3), h = 0.01)
+      print(sprintf("thresh max: %.3f, thresh min: %.3f",thresh_max, thresh_min))
       
-      df_pred <- df_res %>% mutate(dis_ratio = follower_dis/leader_dis) %>%
-        select(alpha, lambda, mu, dis_ratio, video)
-    
-      df_anal <- df_pred %>%
-        inner_join(df_emp, by = "video") %>%
-        mutate(sq_error = (dis_ratio - dis_ratio_emp)^2)
-      
-      best_param <- df_anal %>%
-        group_by(alpha, lambda, mu) %>%
-        summarise(
-          RMSE = sqrt(mean(sq_error)),
-          n_videos = n(), 
-          .groups = "drop"
-        ) %>%
-        arrange(RMSE) %>%
-        slice_head(n = 10)
-      
-      return(list(df_res, best_param))
+      df_sim_res <- sim_run(df, id_list, thresh_max = thresh_max, thresh_min = thresh_min)
+      save(df_sim_res, file = sprintf("data_fmt/sim_res/simres_%s_%s.rda", species_focal, data_type))
     }
     
-    # Cop_for head
-    df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
-    sim_res <- head_param(df, "Cop_for")
-    df_param <- sim_res[[2]]
-    df_sim_res <- sim_res[[1]]
-    df_param$type <- "Cop_for_solo"
-    list_param[[length(list_param) + 1]] <- df_param
-    save(df_sim_res, file = "data_fmt/sim_res/simres_Cop_for_solo.rda")
-    
-    # Ret_spe head
-    df <- arrow::read_feather("data_raw/solo/Ret_spe_df.feather")
-    sim_res <- head_param(df, "Ret_spe")
-    df_param <- sim_res[[2]]
-    df_sim_res <- sim_res[[1]]
-    df_param$type <- "Ret_spe_solo"
-    list_param[[length(list_param) + 1]] <- df_param
-    save(df_sim_res, file = "data_fmt/sim_res/simres_Ret_spe_solo.rda")
-  }
   
-  # Input leader trajectory and obtain the best parameter sets
+  # Cop_for head
+  df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
+  df <- df %>% filter(frame%%6 == 0) %>%
+    mutate(time = frame / 30) %>%
+    rename(name = video,
+           x0 = Head_x, y0 = Head_y,
+           x1 = Tip_x, y1 = Tip_y)  
+  df <- df %>% left_join(df %>%  mutate(BL = euclid_dis(x0, y0, x1, y1)) %>% 
+                group_by(name) %>%
+                summarise(mean_BL = mean(BL)), by = "name") %>%
+    mutate( across(c(x0, x1, y0, y1), ~ .x / mean_BL))%>%
+    dplyr::select(name, time, x0, y0, x1, y1)
+  
+  param_SA(df, "Cop_for", "solo")
+
+  # Ret_spe head
+  df <- arrow::read_feather("data_raw/solo/Ret_spe_df.feather")
+  df <- df %>% filter(frame%%6 == 0) %>%
+    mutate(time = frame / 30) %>%
+    rename(name = video,
+           x0 = Head_x, y0 = Head_y,
+           x1 = Tip_x, y1 = Tip_y)  
+  df <- df %>% left_join(df %>%  mutate(BL = euclid_dis(x0, y0, x1, y1)) %>% 
+                           group_by(name) %>%
+                           summarise(mean_BL = mean(BL)), by = "name") %>%
+    mutate( across(c(x0, x1, y0, y1), ~ .x / mean_BL))%>%
+    dplyr::select(name, time, x0, y0, x1, y1)
+  param_SA(df, "Ret_spe", "solo")
+
+  # Cop_for
   {
-    leader_param <- function(df, tandem_thresh, species_focal){
-      print(sprintf("working on %s tandem", species_focal))
-      df <- df %>% 
-        rename(LeaderX = x0, LeaderY = y0, ID = name)
+    list_df <- NULL
+    scale_BL <- function(df_tra, df_ind){
+      df_ind_scaled <- df_ind %>% mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
+        dplyr::select(name, meanBL)
       
-      id_list <- unique(df$ID)
-    
-      df_res <- sim_run(df, id_list, tandem_thresh)
-      
-      load("data_fmt/dis_comp.rda")
-      df_emp <- df_pair %>% filter(species == species_focal) %>% 
-        rename(video = name) %>% 
-        mutate(dis_ratio_emp = follower_dis_total/leader_dis_total) %>%
-        select(video, dis_ratio_emp)
-      
-      df_pred <- df_res %>% mutate(dis_ratio = follower_dis/leader_dis) %>%
-        select(alpha, lambda, mu, dis_ratio, video)
-      
-      df_anal <- df_pred %>%
-        inner_join(df_emp, by = "video") %>%
-        mutate(sq_error = (dis_ratio - dis_ratio_emp)^2)
-      
-      best_param <- df_anal %>%
-        group_by(alpha, lambda, mu) %>%
-        summarise(
-          RMSE = sqrt(mean(sq_error)),
-          n_videos = n(), 
-          .groups = "drop"
-        ) %>%
-        arrange(RMSE) %>%
-        slice_head(n = 10)
-      
-      return(list(df_res, best_param))
+      df_tra %>% left_join(df_ind_scaled, by = "name") %>%
+        mutate( across(c(x0, x1, y0, y1), ~ .x / meanBL)) %>%
+        dplyr::select(name, time, x0, y0, x1, y1)
     }
     
-    # Cop_for
-    list_df <- NULL
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
-    list_df[[1]] <- df_tra
-    
+    list_df[[1]] <- scale_BL(df_tra, df_ind)
+      
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
-    list_df[[2]] <- df_tra
+    list_df[[2]] <- scale_BL(df_tra, df_ind)
     
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
-    list_df[[3]] <- df_tra %>% filter(str_detect(name, "Cf"))
+    #load("data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
+    #list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "Cf")), df_ind)
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
-    list_df[[4]] <- df_tra %>% filter(str_detect(name, "CF"))
+    list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "CF")), df_ind)
     
     df <- rbindlist(list_df)
-    
-    tandem_thresh <- 8.89 * 2
-    save_data <- function(sim_res, data_type){
-      df_param <- sim_res[[2]]
-      df_param$type <- data_type
-      list_param[[length(list_param) + 1]] <- df_param
-      df_sim_res <- sim_res[[1]]
-      save(df_sim_res, file = sprintf("data_fmt/sim_res/simres_%s.rda", data_type))
-    }
-    sim_res <- leader_param(df, tandem_thresh, "Cop_for")
-    save_data(sim_res, "Cop_for_tandem")
-    
-    # Ret_spe
+  }
+  param_SA(df, "Cop_for", "tandem")
+  
+  # Ret_spe
+  {
     list_df <- NULL
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Ret_spe.rda")
-    list_df[[1]] <- df_tra
+    list_df[[1]] <- scale_BL(df_tra, df_ind)
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
-    list_df[[2]] <- df_tra
+    list_df[[2]] <- scale_BL(df_tra, df_ind)
     
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
-    list_df[[3]] <- df_tra %>% filter(str_detect(name, "Rs"))
+    #load("data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
+    #list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "Rs")), df_ind)
     
     df <- rbindlist(list_df)
-    
-    tandem_thresh <- 5.5 * 2
-    sim_res <- leader_param(df, tandem_thresh, "Ret_spe")
-    save_data(sim_res, "Ret_spe_tandem")
-    
-    
-    # Cop_ges
+  }
+  param_SA(df, "Ret_spe", "tandem")
+  
+  # Cop_ges
+  {
     list_df <- NULL
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
-    list_df[[1]] <- df_tra %>% filter(str_detect(name, "CG"))
+    list_df[[1]] <- scale_BL(df_tra %>% filter(str_detect(name, "CG")), df_ind)
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-JAE-2020_PRSB.rda")
-    list_df[[2]] <- df_tra
+    list_df[[2]] <- scale_BL(df_tra, df_ind)
     
     df <- rbindlist(list_df)
-    
-    tandem_thresh <- 12.60381
-    sim_res <- leader_param(df, tandem_thresh, "Cop_ges")
-    save_data(sim_res, "Cop_ges_tandem")
-    
-    # Dia sp
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto_iScience_2023_Dia_sp.rda")
-    tandem_thresh <- 10.54032 * 2
-    sim_res <- leader_param(df_tra, tandem_thresh, "Dia_sp")
-    save_data(sim_res, "Dia_sp_tandem")
-    
-    # Tem rug
-    load("data_fmt/stan_traj/stan_trajectory_Valentini_eLife_2020_Tem_rut.rda")
-    tandem_thresh <- 2.34 * 2
-    sim_res <- leader_param(df_tra, tandem_thresh, "Tem_rug")
-    save_data(sim_res, "Tem_rug_tandem")
-    
+  }
+  param_SA(df, "Cop_ges", "tandem")
+  
+  # Dia sp
+  load("data_fmt/stan_traj/stan_trajectory_Mizumoto_iScience_2023_Dia_sp.rda")
+  param_SA(scale_BL(df_tra, df_ind), "Dia_sp", "tandem")
+  
+  # Tem rug
+  load("data_fmt/stan_traj/stan_trajectory_Valentini_eLife_2020_Tem_rut.rda")
+  param_SA(scale_BL(df_tra, df_ind), "Tem_rug", "tandem")
+}
+
+
+
+# best param
+folder_path <- "data_fmt/sim_res"
+file_list <- list.files(path = folder_path, pattern = "\\.rda$", full.names = TRUE)
+
+load("data_fmt/dis_comp.rda")
+list_param <- NULL
+for (file in file_list) {
+  load(file)
+  species_focal = paste(str_split_i(file, "_", 4), str_split_i(file, "_", 5), sep="_")
+  data_type     = str_remove(str_split_i(file, "_", 6), ".rda")
+  
+  if(data_type == "tandem"){
+    df_emp <- df_pair %>% filter(species == species_focal) %>% 
+      rename(video = name) %>% 
+      mutate(dis_ratio_emp = follower_dis_total/leader_dis_total) %>%
+      dplyr::select(video, dis_ratio_emp)
+  } else{
+    df_emp <- df_solo %>% filter(species == species_focal) %>% 
+      mutate(dis_ratio_emp = tip_dis_total/head_dis_total ) %>%
+      dplyr::select(video, dis_ratio_emp)
   }
   
+  df_pred <- df_sim_res %>% mutate(dis_ratio = follower_dis/leader_dis) %>%
+    dplyr::select(alpha, lambda, mu, dis_ratio, video, tandem_prop)
   
-  df_param <- rbindlist(list_param)
-  save(df_param, file = "data_fmt/best_param.rda")
+  df_anal <- df_pred %>%
+    inner_join(df_emp, by = "video") %>%
+    mutate(sq_error = (dis_ratio - dis_ratio_emp)^2)
+  
+  df_param <- df_anal %>%
+    group_by(alpha, lambda, mu) %>%
+    summarise(
+      RMSE = sqrt(mean(sq_error)),
+      tandem_prop = mean(tandem_prop),
+      n_videos = n(), 
+      .groups = "drop"
+    ) %>%
+    #arrange(RMSE) %>%
+    arrange(desc(tandem_prop)) %>%
+    #filter(n_videos == max(n_videos)) %>%
+    slice_head(n = 100) %>%
+    mutate(
+      species = species_focal,
+      type    = data_type
+    )
+  list_param[[length(list_param) + 1]] <- df_param
 }
+
+df_param <- rbindlist(list_param)
+save(df_param, file = "data_fmt/best_param.rda")
+
+ggplot(df_param, aes(RMSE, tandem_prop, col = species)) +
+  geom_point()
+
+
+for (file in file_list) {
+  load(file)
+  print(file)
+  print(max(df_sim_res$tandem_prop))
+}
+  
 
 
 load("data_fmt/sim_res/simres_Cop_for_solo.rda")
@@ -287,6 +300,24 @@ df_sim_all <- rbindlist(list_df)
 plot_heatmap(df_sim_all)
 
 
+df_sum <- df_sim_res %>% group_by(alpha, lambda, mu) %>%
+  summarise(mean_dis = mean(mean_dis),
+            dis_ratio  = mean(follower_dis/leader_dis)) 
+df_sum_narrow <- df_sum %>% filter(mean_dis < 1.05 & mean_dis > 0.95) %>%
+  filter(dis_ratio >0.9 & dis_ratio < 1)
+
+table(df_sum_narrow$lambda)
+
+hist(df_sum_narrow$mu - df_sum_narrow$alpha)
+hist(df_sum_narrow$alpha + df_sum_narrow$mu)
+
+hist(df_sum_narrow$mu/(1-df_sum_narrow$alpha))
+hist(df_sum_narrow$alpha*(1-df_sum_narrow$mu))
+
+
+df_sum_narrow %>% filter(round(lambda,2) == 0.19 & alpha == 0.45 & mu == 0.45)
+
+
 plot_heatmap <- function(df_sim_res){
   df_plot <- df_sim_res %>% group_by(alpha, lambda, mu) %>%
     summarise(mean_dis = mean(mean_dis),
@@ -299,8 +330,8 @@ plot_heatmap <- function(df_sim_res){
       low = "blue", 
       mid = "white", 
       high = "red", 
-      midpoint = 6,
-      limits = c(0, 12)
+      midpoint = 1,
+      limits = c(0, 5)
     ) +
     facet_wrap(.~lambda, ncol = 7) +
     labs(title = "Mean distance between leader and follower",
@@ -326,8 +357,8 @@ plot_heatmap <- function(df_sim_res){
               dis_ratio  = mean(follower_dis/leader_dis)) 
   p3 <- ggplot(df_plot, aes(x = dis_ratio, y = mean_dis, col = lambda))+
     geom_point() +
-    scale_x_continuous(limits = c(0.75, 1.5)) +
-    scale_y_continuous(limits = c(0,10)) +
+    scale_x_continuous(limits = c(0.5, 1.5)) +
+    scale_y_continuous(limits = c(0,5)) +
     geom_vline(xintercept = 1)+
     theme_classic()+
     theme(aspect.ratio = 2) +
@@ -339,20 +370,10 @@ plot_heatmap <- function(df_sim_res){
 
 
 
-df_plot %>% filter(dis_ratio < 0.95, dis_ratio > 0.8 & tandem_prop > 0.5)%>%
-  filter(mu < 0.7)
-
-alpha = 0.8
-lambda = 0.45
-mu =   0.95
-df_plot %>% filter(
-  near(alpha, !!alpha), 
-  near(mu, !!mu), 
-  near(lambda, !!lambda)
-)
-example_plot(lambda = lambda, mu = mu, alpha = alpha)
-#
-#
+# 
+df_param %>% group_by(species, type) %>%
+  summarise(min(RMSE), first(alpha), first(lambda), first(mu)) %>%
+  arrange(type)
 
 
 
@@ -368,7 +389,7 @@ example_plot <- function(alpha, lambda, mu){
            ID == "172-170627-1",
            Frame < 400,
            Frame > 000) %>%
-    select(LeaderX, LeaderY)
+    dplyr::select(LeaderX, LeaderY)
   df_list <- get_xF(as.matrix(df_L, ncol = 2),
                  alpha = alpha, lambda = lambda, mu = mu)
   df_F <- df_list$xF
@@ -474,7 +495,7 @@ handlers("progress")
     
     # initialization
     df_temp <- df %>% filter(ID == i_v) %>%
-      select(LeaderX, LeaderY)
+      dplyr::select(LeaderX, LeaderY)
     xL <- as.matrix(df_temp)
     leader_dis <- sum(sqrt(apply(diff(xL)^2, 1, sum)))
     

@@ -33,7 +33,11 @@ omegaMax = 0.35;                 % rad/step
 s = 0.1 + 0.8*rand();            % NEW: random s0 each run, avoids endpoints
 theta = 2*pi*rand();             % NEW (optional): random initial heading
 
-
+% (1) chaotic generator
+s = 4*s*(1 - s);
+s = min(1-1e-12, max(1e-12, s));
+omega_t = omegaMax*(2*s - 1);
+theta = mod(theta + omega_t, 2*pi);
 
 
 %% Storage

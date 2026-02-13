@@ -6,8 +6,9 @@ using namespace Rcpp;
 // [[Rcpp::export]]
 List tandem_sim(NumericMatrix xL,
             NumericMatrix param_grid,
-            double tandem_thresh) {
-
+            double thresh_max, 
+            double thresh_min) {
+  
   int param_n = param_grid.nrow();
   int frames  = xL.nrow();
   NumericMatrix xF = clone(xL); 
@@ -30,6 +31,8 @@ List tandem_sim(NumericMatrix xL,
     int tandem_count = 0;
     double follower_dis = 0.0;
     double dist_sum = 0.0;
+    
+    int not_follow = 0;
     
     for(int i_t = 1; i_t < frames; i_t++){
       // (1) proxy: Leader position cue
@@ -65,9 +68,20 @@ List tandem_sim(NumericMatrix xL,
       double dy = xL(i_t, 1) - xF(i_t, 1);
       double dist = std::sqrt(dx*dx + dy*dy);
       dist_sum = dist_sum + dist;
-      if(dist < tandem_thresh){
+      if (dist < thresh_max && dist > thresh_min) {
         tandem_count++;
       }
+      
+      // if follower does not follow well, skip this iter
+      if(dist > 10){
+        not_follow = 1;
+        break;
+      }
+      /*
+      if (i_t % 100 == 0) { // Print every 100th iteration to avoid flooding
+        Rcpp::Rcout << "Dist: " << dist << " Max: " << thresh_max << " Min: " << thresh_min << std::endl;
+      }
+      */
       
       // follower moved dis
       dx = xF(i_t, 0) - xF(i_t - 1, 0);
@@ -75,9 +89,15 @@ List tandem_sim(NumericMatrix xL,
       follower_dis += std::sqrt(dx*dx + dy*dy);
     }
     
-    tandem_prop_res[i_p] = tandem_count / (frames - 1);
-    follower_dis_res[i_p] = follower_dis;
-    ave_dis_res[i_p] = dist_sum / (frames - 1);
+    if(not_follow == 0){
+      tandem_prop_res[i_p] = (double)tandem_count / (frames - 1);
+      follower_dis_res[i_p] = follower_dis;
+      ave_dis_res[i_p] = dist_sum / (frames - 1);
+    } else {
+      tandem_prop_res[i_p] = 0;
+      follower_dis_res[i_p] = 0;
+      ave_dis_res[i_p] = 0;
+    }
     
   }
   return List::create(

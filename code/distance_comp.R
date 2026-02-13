@@ -32,7 +32,7 @@ tandem_thresh <- 2
       left_join(
         df_ind %>%
           mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
-          select(name, meanBL, species, study),
+          dplyr::select(name, meanBL, species, study),
         by = "name"
       ) %>%
       mutate(dis_scaled = dis / meanBL)
@@ -102,7 +102,7 @@ tandem_thresh <- 2
     ## Data summarized at Mizumoto et al 2023 iScience
     {
       bodylength = c(10.54032, 2.34, 8.89, 5.5)
-      names(bodylength) = c("Dia_sp", "Tem_rut", "Cop_for", "Ret_spe")
+      names(bodylength) = c("Dia_sp", "Tem_rug", "Cop_for", "Ret_spe")
       make_df_tra_iscience <- function(df){
         df %>% filter(Frame %% step == 0) %>%
           transmute(
@@ -144,7 +144,7 @@ tandem_thresh <- 2
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Ret_spe", "Mizumoto_SciAd_2019")
       
       load("data_raw/ant-termite/temnothorax.RData")
-      df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Tem_rut", "Valentini_eLife_2020")
+      df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Tem_rug", "Valentini_eLife_2020")
       
       load("data_raw/ant-termite/diacamma.rda")
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Dia_sp", "Mizumoto_iScience_2023")
@@ -201,7 +201,8 @@ tandem_thresh <- 2
     }
     
     ## Mizumoto and Bourguignon 2022 Ecol Entomol
-    {
+    # we skip this dataset as the body length is not measured correctly
+    if(F){
       load("data_raw/LDtandem/tandem.all.rda")
       
       df_tra <- map2_df( # provide .x and .y and then run ~ to combine together
@@ -229,7 +230,7 @@ tandem_thresh <- 2
           bodyLength0 = bodylength[species],
           bodyLength1 = bodylength[species]
         ) %>%
-        select(name, bodyLength0, bodyLength1, species, study)
+        dplyr::select(name, bodyLength0, bodyLength1, species, study)
       
       df_sum_list[[length(df_sum_list) + 1]] <- 
         data_summarize(df_tra, df_ind, tandem_thresh)
@@ -317,14 +318,14 @@ tandem_thresh <- 2
 load("data_fmt/dis_comp.rda")
 
 
-species_level <- c("Ret_spe", "Cop_for", "Cop_ges", "Dia_sp", "Tem_rut")
+species_level <- c("Ret_spe", "Cop_for", "Cop_ges", "Dia_sp", "Tem_rug")
 
 species_labels <- c(
   "Ret_spe"  = "R. speratus",
   "Cop_for"  = "C. formosanus",
   "Cop_ges"  = "C. gestroi",
   "Dia_sp"   = "D. indicum",
-  "Tem_rut"  = "T. rugatulus"
+  "Tem_rug"  = "T. rugatulus"
 )
 df_pair$species <- factor(df_pair$species, levels = species_level)
 df_solo$species <- factor(df_solo$species, levels = species_level)
