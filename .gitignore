@@ -1,6 +1,10 @@
+.Rproj.user/
+.vscode/
+
+
 # large video files
 original_video
-data_fmt\sim_res
+data_fmt/sim_res
 *.mp4
 
 # History files
