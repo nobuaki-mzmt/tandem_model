@@ -1,7 +1,6 @@
 .Rproj.user/
 .vscode/
 
-
 # large video files
 original_video
 data_fmt/sim_res
