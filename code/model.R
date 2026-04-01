@@ -1,4 +1,12 @@
-# package
+# ============================================================
+# model.R
+# Input:  data_raw/,data_fmt/stan_traj/
+# Output: data_fmt/sim_res/
+# Notes:  Main calculation will be performed by model.cpp
+#         Model fitting - Feed empirical leader trajectory and compare model prediction with empirical follower trajectory to find the best parameters for each species. Best parameters are determined by two steps. First, the distance between leader and follower needs to be within 80% quantile of empirical data distribution to be considered as doing tandem runs. The model output with 0% of tandem run was removed. Then, we measured the proportion of time of tandem running and the movement distance of model followers. Both these are compared with empirical data.
+# ============================================================
+
+# Dependencies ----
 {
   library(arrow)
   library(data.table)
@@ -10,17 +18,17 @@
   library(patchwork)
   library(viridis)
   
-  sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
+  sourceCpp("code/model.cpp", rebuild = TRUE, showOutput = TRUE,
             verbose = TRUE)
   
-  # common helter function
+  # common helper function
   euclid_dis <- function(x0, y0, x1, y1){
     sqrt((x0-x1)*(x0-x1) + (y0-y1)*(y0-y1))
   }
   
 }
 
-# parameters
+# Parameters ----
 {
   # λ: cue deposition rate 0 < λ < 1; 
   # 0 => no cue from leader; 1 => only current information
@@ -50,7 +58,7 @@
   
 }
 
-# Simulation code
+# Simulation Function ----
 sim_run <- function(df, id_list, thresh_max, thresh_min){
   # main loop
   res_list <- NULL
@@ -93,7 +101,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   df_res <- rbindlist(res_list)
 }
 
-# summarize the best parameters
+# Model fitting
 {
   list_param <- NULL
   
@@ -107,13 +115,12 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
       thresh_max <- quantile(partner_dis, probs = 0.9, na.rm = FALSE)
       thresh_min <- quantile(partner_dis, probs = 0.1, na.rm = FALSE)
       truehist(partner_dis, xlim = c(0,3), h = 0.01)
-      print(sprintf("thresh max: %.3f, thresh min: %.3f",thresh_max, thresh_min))
+      print(sprintf("thresh max: %.3f, thresh min: %.3f", thresh_max, thresh_min))
       
       df_sim_res <- sim_run(df, id_list, thresh_max = thresh_max, thresh_min = thresh_min)
       save(df_sim_res, file = sprintf("data_fmt/sim_res/simres_%s_%s.rda", species_focal, data_type))
     }
     
-  
   # Cop_for head
   df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
   df <- df %>% filter(frame%%6 == 0) %>%
@@ -155,15 +162,11 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
         dplyr::select(name, time, x0, y0, x1, y1)
     }
     
-    
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
     list_df[[1]] <- scale_BL(df_tra, df_ind)
       
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
     list_df[[2]] <- scale_BL(df_tra, df_ind)
-    
-    #load("data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
-    #list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "Cf")), df_ind)
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
     list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "CF")), df_ind)
@@ -181,9 +184,6 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
     list_df[[2]] <- scale_BL(df_tra, df_ind)
-    
-    #load("data_fmt/stan_traj/stan_trajectory_Mizumoto-EcolEnt-2022.rda")
-    #list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "Rs")), df_ind)
     
     df <- rbindlist(list_df)
   }

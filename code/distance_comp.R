@@ -1,15 +1,26 @@
-# package
-library(arrow)
-library(dplyr)
-library(purrr)
-library(ggplot2)
+# ============================================================
+# distance_comp.R
+# Input:  data_raw/,data_fmt/dis_comp.rda
+# Output: data_fmt/stan_traj, data_fmt/dis_comp.rda
+# Notes:  produces plots for all empirical analysis
+# ============================================================
 
-tandem_thresh <- 2
-# helper functions
+# Prep ----
+{
+  library(arrow)
+  library(dplyr)
+  library(purrr)
+  library(ggplot2)
+  
+  tandem_thresh <- 2 # two body length
+}
+
+# Helper Functions ----
 {
   # data summarize after obtaining 
   # formatted trajectory data = df_tra 
   # meta data = df_ind
+  
   data_summarize <- function(df_tra, df_ind, tandem_thresh){
     # obtain dis, step length
     df_tra <- df_tra %>%
@@ -65,7 +76,7 @@ tandem_thresh <- 2
   }
 }
 
-# data summary
+# Data Processing ----
 {
   # Paired tandem
   {
@@ -313,114 +324,119 @@ tandem_thresh <- 2
   save(df_pair, df_solo, file = "data_fmt/dis_comp.rda")  
 }
 
-
-## plot
-load("data_fmt/dis_comp.rda")
-
-
-species_level <- c("Ret_spe", "Cop_for", "Cop_ges", "Dia_sp", "Tem_rug")
-
-species_labels <- c(
-  "Ret_spe"  = "R. speratus",
-  "Cop_for"  = "C. formosanus",
-  "Cop_ges"  = "C. gestroi",
-  "Dia_sp"   = "D. indicum",
-  "Tem_rug"  = "T. rugatulus"
-)
-df_pair$species <- factor(df_pair$species, levels = species_level)
-df_solo$species <- factor(df_solo$species, levels = species_level)
-
-
-ggplot(df_pair, aes(x = species, y = tandem_time / total_time)) +
-  geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
-  geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
-  scale_x_discrete(labels = species_labels) +
-  scale_y_continuous(labels = scales::percent, breaks = c(0,0.5,1)) +
-  coord_cartesian(ylim = c(0, 1)) +
-  labs(x = "", y = "Proportion of tandem time") +
-  theme_classic() +
-  theme(
-    axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
-    aspect.ratio = 3/4
+# Plots ----
+{
+  load("data_fmt/dis_comp.rda")
+  
+  species_level <- c("Ret_spe", "Cop_for", "Cop_ges", "Dia_sp", "Tem_rug")
+  
+  species_labels <- c(
+    "Ret_spe"  = "R. speratus",
+    "Cop_for"  = "C. formosanus",
+    "Cop_ges"  = "C. gestroi",
+    "Dia_sp"   = "D. indicum",
+    "Tem_rug"  = "T. rugatulus"
   )
-ggsave("output/comp_tandem_time.pdf",  
-       device = cairo_pdf, family = "Arial",
-       width = 4, height = 3)
+  df_pair$species <- factor(df_pair$species, levels = species_level)
+  df_solo$species <- factor(df_solo$species, levels = species_level)
+  
+  
+  ggplot(df_pair, aes(x = species, y = tandem_time / total_time)) +
+    geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
+    geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
+    scale_x_discrete(labels = species_labels) +
+    scale_y_continuous(breaks = c(0,0.5,1), labels = c(0, 0.5, 1)) +
+    coord_cartesian(ylim = c(0, 1)) +
+    labs(x = "", y = "Proportion of tandem time") +
+    theme_classic() +
+    theme(
+      axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
+      aspect.ratio = 3/4
+    )
+  ggsave("output/comp_tandem_time.pdf",  
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 3)
+  ggsave("output/comp_tandem_time.png", 
+         type = "cairo", 
+         width = 4, height = 3, 
+         dpi = 300)
+  
+  species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
+  
+  ggplot(df_pair %>% filter(species %in% c("Cop_for", "Ret_spe")), 
+         aes(follower_dis_total / leader_dis_total)) +
+    geom_histogram(
+      aes(y = after_stat(ncount), fill = species), 
+      binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
+    facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+    scale_fill_manual(values = species_color) +
+    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+    labs(x = "Follower / Leader",
+         y = "Scaled count") +#, title = "within 2 body length") +
+    theme_bw(base_size = 7) +
+    theme(aspect.ratio = 2/3,
+          legend.position = "none",
+          panel.grid = element_blank(),
+          strip.text = element_text(face = "italic", size = 8),
+          strip.background = element_blank())  
+  ggsave("output/main_tandem_dis.pdf",  
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 2.5)
+  
+  ggplot(df_solo, aes(x = tip_dis_total/head_dis_total)) +
+    geom_histogram(
+      aes(y = after_stat(ncount), fill = species), 
+      binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
+    facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+    scale_fill_manual(values = species_color) +
+    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+    labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
+    theme_bw(base_size = 7) +
+    theme(
+      aspect.ratio = 2/3, 
+      legend.position = "none",
+      panel.grid = element_blank(),
+      strip.text = element_text(face = "italic", size = 8),
+      strip.background = element_blank()
+    )
+  ggsave("output/main_solo_dis.pdf",  
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 2.5)
+  
+  
+  ggplot(df_pair %>% filter(!(species %in% c("Cop_for", "Ret_spe"))),
+         aes(x = follower_dis_total / leader_dis_total)) +
+    geom_histogram(
+      aes(y = after_stat(ncount), fill = species),
+      binwidth = 0.01,
+      boundary = 0,
+      color = "white",
+      linewidth = 0.2,
+      alpha = 0.8
+    ) +
+    facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+    scale_fill_brewer(palette = "Set2") + 
+    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+    labs(
+      x = "Follower / Leader",
+      y = "Scaled Count"
+    ) +
+    theme_bw() +
+    theme(
+      aspect.ratio = 2/3,
+      legend.position = "none",
+      panel.grid = element_blank(),
+      strip.text = element_text(face = "italic", size = 9),
+      strip.background = element_blank()
+    )
+  ggsave("output/other_pair_dis.pdf",  
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 7.5)
+}
 
-species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
-
-ggplot(df_pair %>% filter(species %in% c("Cop_for", "Ret_spe")), 
-       aes(follower_dis_total / leader_dis_total)) +
-  geom_histogram(
-    aes(y = after_stat(ncount), fill = species), 
-    binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
-  facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-  scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-  scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-  scale_fill_manual(values = species_color) +
-  geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-  labs(x = "Follower / Leader",
-       y = "Scaled count") +#, title = "within 2 body length") +
-  theme_bw(base_size = 7) +
-  theme(aspect.ratio = 2/3,
-        legend.position = "none",
-        panel.grid = element_blank(),
-        strip.text = element_text(face = "italic", size = 8),
-        strip.background = element_blank())  
-ggsave("output/main_tandem_dis.pdf",  
-       device = cairo_pdf, family = "Arial",
-       width = 4, height = 2.5)
-
-ggplot(df_solo, aes(x = tip_dis_total/head_dis_total)) +
-  geom_histogram(
-    aes(y = after_stat(ncount), fill = species), 
-    binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
-  facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-  scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-  scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-  scale_fill_manual(values = species_color) +
-  geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-  labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
-  theme_bw(base_size = 7) +
-  theme(
-    aspect.ratio = 2/3, 
-    legend.position = "none",
-    panel.grid = element_blank(),
-    strip.text = element_text(face = "italic", size = 8),
-    strip.background = element_blank()
-  )
-ggsave("output/main_solo_dis.pdf",  
-       device = cairo_pdf, family = "Arial",
-       width = 4, height = 2.5)
-
-
-ggplot(df_pair %>% filter(!(species %in% c("Cop_for", "Ret_spe"))),
-       aes(x = follower_dis_total / leader_dis_total)) +
-  geom_histogram(
-    aes(y = after_stat(ncount), fill = species),
-    binwidth = 0.01,
-    boundary = 0,
-    color = "white",
-    linewidth = 0.2,
-    alpha = 0.8
-  ) +
-  facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-  scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-  scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-  scale_fill_brewer(palette = "Set2") + 
-  geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-  labs(
-    x = "Follower / Leader",
-    y = "Scaled Count"
-  ) +
-  theme_bw() +
-  theme(
-    aspect.ratio = 2/3,
-    legend.position = "none",
-    panel.grid = element_blank(),
-    strip.text = element_text(face = "italic", size = 9),
-    strip.background = element_blank()
-  )
-ggsave("output/other_pair_dis.pdf",  
-       device = cairo_pdf, family = "Arial",
-       width = 4, height = 7.5)

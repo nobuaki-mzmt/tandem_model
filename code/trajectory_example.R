@@ -1,13 +1,21 @@
-# produce csv files for trajectory visualization + output trajectory
-# library
-library(ggplot2)
-library(arrow)
-library(Rcpp)
-library(tidyverse)
-sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
-          verbose = TRUE)
+# ============================================================
+# trajectory_example.R
+# Input:  data_fmt/stan_traj
+# Output: trajectory_visualization/
+# Jobs:   produce csv files for trajectory visualization + output trajectory
+# ============================================================
 
-# visualization functions
+# library ----
+{
+  library(ggplot2)
+  library(arrow)
+  library(Rcpp)
+  library(tidyverse)
+  sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
+            verbose = TRUE)
+}
+
+# visualization functions ----
 {
   theta <- seq(0, 2*pi, length.out = 500)
   c_x <- 45 + 45 * cos(theta)
@@ -35,7 +43,7 @@ sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
   }
 }
 
-# Tandem pair emp
+# Tandem pair empirical ----
 {
   # data preparation
   load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
@@ -98,7 +106,7 @@ sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
   
 }
 
-# Single termite emp
+# Single termite empirical ----
 {
   # data preparation
   df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
