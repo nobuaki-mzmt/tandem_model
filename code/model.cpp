@@ -13,7 +13,7 @@ List tandem_sim(NumericMatrix xL,
   int frames  = xL.nrow();
   NumericMatrix xF = clone(xL); 
   
-  NumericVector tandem_prop_res(param_n);
+  NumericVector tandem_prop(param_n);
   NumericVector follower_dis_res(param_n);
   NumericVector ave_dis_res(param_n);
   
@@ -90,18 +90,18 @@ List tandem_sim(NumericMatrix xL,
     }
     
     if(not_follow == 0){
-      tandem_prop_res[i_p] = (double)tandem_count / (frames - 1);
+      tandem_prop[i_p] = (double)tandem_count / (frames - 1);
       follower_dis_res[i_p] = follower_dis;
       ave_dis_res[i_p] = dist_sum / (frames - 1);
     } else {
-      tandem_prop_res[i_p] = 0;
+      tandem_prop[i_p] = 0;
       follower_dis_res[i_p] = 0;
       ave_dis_res[i_p] = 0;
     }
     
   }
   return List::create(
-    Named("tandem_prop") = tandem_prop_res,
+    Named("tandem_prop") = tandem_prop,
     Named("follower_dis") = follower_dis_res,
     Named("ave_dis") = ave_dis_res
   );

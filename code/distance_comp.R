@@ -10,6 +10,7 @@
   library(arrow)
   library(dplyr)
   library(purrr)
+  library(stringr)
   library(ggplot2)
   
   tandem_thresh <- 2 # two body length
@@ -319,9 +320,37 @@
     df_solo[[length(df_solo) + 1]] <- create_df_solo(df, "Cop_for")
     
     df_solo <- bind_rows(df_solo)
+    
+    # individual level analysis (head vs tail) on tandem leader / follower
+    df_tandem_ind <-  list()
+    
+    df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Cop_for_df.feather")
+    df_temp <- df %>% select(
+      frame, Head_x = fHead_x, Head_y = fHead_y, Tip_x = fTip_x, Tip_y = fTip_y, video
+    )
+    df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Cop_for") %>% mutate(role = "leader")
+    
+    df_temp <- df %>% select(
+      frame, Head_x = mHead_x, Head_y = mHead_y, Tip_x = mTip_x, Tip_y = mTip_y, video
+    )
+    df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Cop_for") %>% mutate(role = "follower")
+    
+    df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Ret_spe_df.feather")
+    df_temp <- df %>% select(
+      frame, Head_x = fHead_x, Head_y = fHead_y, Tip_x = fTip_x, Tip_y = fTip_y, video
+    )
+    df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Ret_spe") %>% mutate(role = "leader")
+    
+    df_temp <- df %>% select(
+      frame, Head_x = mHead_x, Head_y = mHead_y, Tip_x = mTip_x, Tip_y = mTip_y, video
+    )
+    df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Ret_spe") %>% mutate(role = "follower")
+    
+    df_tandem_ind <- bind_rows(df_tandem_ind)
+    
   }
   
-  save(df_pair, df_solo, file = "data_fmt/dis_comp.rda")  
+  save(df_pair, df_solo, df_tandem_ind, file = "data_fmt/dis_comp.rda")  
 }
 
 # Plots ----
@@ -405,6 +434,35 @@
     )
   ggsave("output/main_solo_dis.pdf",  
          device = cairo_pdf, family = "Arial",
+         width = 4, height = 2.5)
+  
+  all_labels <- c(
+    species_labels,
+    "leader" = "Leader",
+    "follower" = "Follower"
+  )
+  ggplot(df_tandem_ind, aes(x = tip_dis_total/head_dis_total)) +
+    geom_histogram(
+      aes(y = after_stat(ncount), fill = species), 
+      binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
+    facet_grid(role~species, labeller = as_labeller(all_labels)) +
+    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+    scale_fill_manual(values = species_color) +
+    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+    labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
+    theme_bw(base_size = 7) +
+    theme(
+      aspect.ratio = 2/3, 
+      legend.position = "none",
+      panel.grid = element_blank(),
+      strip.text = element_text(face = "italic", size = 8),
+      strip.background = element_blank()
+    )
+  ggsave("output/tandem_ind_dis.pdf",  
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 2.5)
+  ggsave("output/tandem_ind_dis.png",  
          width = 4, height = 2.5)
   
   
