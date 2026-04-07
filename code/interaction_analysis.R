@@ -347,8 +347,21 @@ te_lag_results_step <- df_tandem %>%
   group_by(species, type, pair_event) %>%
   group_modify(~ calc_te_lagged(.x, lags = 1:10, x = "ante_step", y = "post_step"))
 
-save(te_lag_results, file = "data_fmt/transfer_entropy_pause.rda")
+save(te_lag_results_step, file = "data_fmt/transfer_entropy_step.rda")
 
+
+te_lag_results_step %>% 
+  mutate( te_diff = te_ante_post - te_post_ante) |>
+  group_by(lag, species, type) |>
+  summarise( te_ante_post  = mean(te_ante_post ),
+             te_post_ante  = mean(te_post_ante ),
+             te_diff  = mean(te_diff )
+  ) |> ungroup() |>
+  ggplot(aes(x = lag)) +
+  geom_point(aes(y = te_ante_post), col = 1) +
+  geom_point(aes(y = te_post_ante), col = 2) +
+  geom_point(aes(y = te_diff), col = 3) +
+  facet_wrap(type~species)
 
 
 # lagged distance ----
