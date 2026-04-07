@@ -296,9 +296,24 @@
           tip_step = if_else(
             frame == 0, NA_real_,
             sqrt((Tip_x - lag(Tip_x))^2 + (Tip_y - lag(Tip_y))^2)
-          )
+          ),
+          time = frame/30
         ) %>%
         ungroup()
+      
+      df_tra <- df %>% select(name = video, time, 
+                              x0 = Head_x, y0 = Head_y, x1 = Tip_x, y1 = Tip_y)
+      df_ind <- df %>% 
+        mutate(name = video) %>%
+        group_by(name) %>%
+        summarise(
+          bodyLength0 = mean( sqrt((Tip_x - Head_x)^2 + (Tip_y - Head_y)^2))
+        ) %>% 
+        mutate(bodyLength1 = bodyLength0, species = species, study = "Mizumoto_2025_JRSI") %>%
+        ungroup()
+      
+      save(df_tra, df_ind, 
+           file = sprintf("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_%s.rda", species))
       
       df_sum <- df %>% 
         group_by(video) %>%
@@ -353,7 +368,7 @@
   save(df_pair, df_solo, df_tandem_ind, file = "data_fmt/dis_comp.rda")  
 }
 
-# Plots ----
+# Distance ratio analysis ----
 {
   load("data_fmt/dis_comp.rda")
   
@@ -392,8 +407,10 @@
   
   species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
   
-  ggplot(df_pair %>% filter(species %in% c("Cop_for", "Ret_spe")), 
-         aes(follower_dis_total / leader_dis_total)) +
+  df_plot <- df_pair %>% filter(species %in% c("Cop_for", "Ret_spe")) %>%
+    mutate(dis_ratio = follower_dis_total / leader_dis_total)
+  
+  ggplot(df_plot, aes(x = dis_ratio)) +
     geom_histogram(
       aes(y = after_stat(ncount), fill = species), 
       binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
@@ -414,7 +431,19 @@
          device = cairo_pdf, family = "Arial",
          width = 4, height = 2.5)
   
-  ggplot(df_solo, aes(x = tip_dis_total/head_dis_total)) +
+  df_temp <- df_plot %>% filter(species == "Cop_for")
+  t.test(df_temp$dis_ratio, alternative = "less", mu = 1)
+  
+  df_temp <- df_plot %>% filter(species == "Ret_spe")
+  t.test(df_temp$dis_ratio, alternative = "less", mu = 1)
+  
+  
+  df_plot <- df_solo %>% 
+    mutate(dis_ratio = tip_dis_total / head_dis_total,
+           sex = str_split_i(video, "_", 3),
+           colony = str_split_i(video, "_", 4))
+  
+  ggplot(df_plot, aes(x = dis_ratio)) +
     geom_histogram(
       aes(y = after_stat(ncount), fill = species), 
       binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
@@ -435,6 +464,16 @@
   ggsave("output/main_solo_dis.pdf",  
          device = cairo_pdf, family = "Arial",
          width = 4, height = 2.5)
+  
+  df_temp <- df_plot %>% filter(species == "Cop_for")
+  t.test(df_temp$dis_ratio, alternative = "less", mu = 1)
+  
+  df_temp <- df_plot %>% filter(species == "Ret_spe")
+  t.test(df_temp$dis_ratio, alternative = "less", mu = 1)
+  
+  r <- lm(dis_ratio ~ species + sex, data = df_plot)
+  Anova(r)
+  
   
   all_labels <- c(
     species_labels,
