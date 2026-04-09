@@ -150,6 +150,12 @@
       }
       
       load("data_raw/ant-termite/coptotermes.RData")
+      df <- df %>% 
+        mutate(
+          FollowerX = ifelse(ID == "172-170703-4" & Frame == 111522, (lag(FollowerX) + lead(FollowerX)) / 2, FollowerX),
+          FollowerY = ifelse(ID == "172-170703-4" & Frame == 111522, (lag(FollowerY) + lead(FollowerY)) / 2, FollowerY)
+        )
+      
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Cop_for", "Mizumoto_SciAd_2019")
       
       load("data_raw/ant-termite/reticulitermes.RData")
