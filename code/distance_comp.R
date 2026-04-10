@@ -159,6 +159,14 @@
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Cop_for", "Mizumoto_SciAd_2019")
       
       load("data_raw/ant-termite/reticulitermes.RData")
+      df <- df|>
+        mutate(
+          FollowerX = ifelse(ID == "168-170518-1", LeaderX, FollowerX),
+          FollowerY = ifelse(ID == "168-170518-1", LeaderY, FollowerY),
+          LeaderX = ifelse(ID == "168-170518-1", FollowerX, LeaderX),
+          LeaderY = ifelse(ID == "168-170518-1", FollowerY, LeaderY)
+        )
+      
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Ret_spe", "Mizumoto_SciAd_2019")
       
       load("data_raw/ant-termite/temnothorax.RData")
@@ -371,6 +379,9 @@
     
   }
   
+  df_pair <- df_pair %>%
+    mutate(dis_ratio = follower_dis_total / leader_dis_total,
+           tandem_prop = tandem_time / total_time)
   save(df_pair, df_solo, df_tandem_ind, file = "data_fmt/dis_comp.rda")  
 }
 
@@ -391,7 +402,7 @@
   df_solo$species <- factor(df_solo$species, levels = species_level)
   
   
-  ggplot(df_pair, aes(x = species, y = tandem_time / total_time)) +
+  ggplot(df_pair, aes(x = species, y = tandem_prop)) +
     geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
     geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
     scale_x_discrete(labels = species_labels) +
@@ -402,7 +413,8 @@
     theme(
       axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
       aspect.ratio = 3/4
-    )
+    ) +
+    geom_hline(yintercept = 0.75)
   ggsave("output/comp_tandem_time.pdf",  
          device = cairo_pdf, family = "Arial",
          width = 4, height = 3)
@@ -413,8 +425,9 @@
   
   species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
   
-  df_plot <- df_pair %>% filter(species %in% c("Cop_for", "Ret_spe")) %>%
-    mutate(dis_ratio = follower_dis_total / leader_dis_total)
+  df_plot <- df_pair %>% filter(species %in% c("Cop_for", "Ret_spe"))  |>
+    filter(tandem_prop > 0.75)
+    
   
   ggplot(df_plot, aes(x = dis_ratio)) +
     geom_histogram(

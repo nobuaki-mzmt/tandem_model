@@ -56,6 +56,13 @@
     
     df_tra <- rbindlist(df_tra_list)
     df_ind <- rbindlist(df_ind_list)
+    
+    remove_list <- df_pair |> 
+      filter(tandem_prop <= 0.75, species %in% c("Cop_for", "Ret_spe")) |> pull(name)
+    
+    df_tra <- df_tra |> filter(!(name %in% remove_list))
+    df_ind <- df_ind |> filter(!(name %in% remove_list))
+    
   }
   
   # scale by body length
@@ -69,8 +76,8 @@
       mutate(name = paste(name, type, sep = "_")) %>%
       left_join(df_ind %>% select(-species, - type),  by = "name") %>%
       mutate(x0 = x0 / bodyLength,
-             y0 = y0 / bodyLength,
              x1 = x1 / bodyLength,
+             y0 = y0 / bodyLength,
              y1 = y1 / bodyLength) 
   }
   
@@ -176,7 +183,7 @@
     group_by(state) %>%
     mutate(prob = n / sum(n)) %>%
     ungroup() 
-  
+
   df_trans_probs %>%
     filter(state == "FF", state_next %in% c("TF", "FT"))
   
@@ -186,6 +193,7 @@
     scale_fill_viridis_c() +
     theme_minimal() +
     facet_grid(species~type)
+  
   
   # straightness index
   {
@@ -207,9 +215,6 @@
 
 # other index than distance
 {
-  df_tra |> filter(name == "172-170703-4_tandem") |>
-    select(x1,y1,post_step,post_net_disp,post_gross_disp, post_path_straightness)
-  
   # straightness
   {
     df <- df_tra |> filter(partner_dis < 2) |> 
@@ -473,15 +478,54 @@
   # stat
   ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
   
-  df_prop <- df_pause |> filter(partner_dis < 2) |>
-    count(group, state) |>
-    group_by(group) |>
-    mutate(prop = n / sum(n)) |>
-    ungroup()
+  df_summary <- df_tandem %>%
+    group_by(name, species, study, type, group) %>%
+    summarize(
+      n_total = n(),
+      n_FF = sum(state == "FF"),
+      n_FT = sum(state == "FT"),
+      n_TF = sum(state == "TF"),
+      n_TT = sum(state == "TT"),
+      n_asym = n_FT + n_TF,
+      prop_asym = n_asym / n_total
+    )
+  
+  ggplot(df_summary, aes(x = n_FT / n_total, y = n_TF / n_total)) +
+    geom_point() +
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed")+
+    scale_x_log10() +
+    scale_y_log10() +
+    theme_classic()+
+    coord_fixed()+
+    facet_wrap(~group)
+  
+  remove_list <- df_summary |> filter(prop_asym < 0.01) |> pull(name)
+  
+  df_tandem <- df_tandem %>% filter(!(name %in% c(remove_list))) |>
+    mutate(p_to_a_angle = atan2(y0 - y1, x0 - x1),
+           p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
+           p_to_a_angle_change_deg = abs(p_to_a_angle_change))
+  df_compare <- df_tandem |> 
+    group_by(name, species, study, type, group, state) %>%
+    summarize(
+      mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
+    )
+  
+  ggplot(df_compare |> filter(state %in% c("FF", "FT")),
+         aes(x = state, y = mean_p_to_a_angle_change_deg)) +
+    geom_point(alpha = 0.4) +
+    theme_classic() +
+    facet_wrap(~group)
+  
+  ggplot(df_compare |> filter(state %in% c("FF", "TF")),
+         aes(x = state, y = mean_p_to_a_angle_change_deg)) +
+    geom_point(alpha = 0.4) +
+    theme_classic() +
+    facet_wrap(~group)
   
   
 }
-
+  
 # tandem duration ----
 {
   ggplot(df_pair_dur, aes(x = type, y = duration, color = type)) +
@@ -509,10 +553,10 @@
 
 # transfer entropy ----
 {
-  df <- df_tandem |> filter(pair_event == "163-170524-3_tandem_01")
-  
-  calc_te <- function(df, ...) {
-    te <- transfer_entropy(as.numeric(df$ante_pause), as.numeric(df$post_pause), nboot = 0, )
+  calc_te <- function(df, var_ante, var_post) {
+    print(df$name[1])
+    te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
+                           nboot = 0, quiet = T)
     data.frame(
       te_ante_post = te$coef[1,1], 
       te_post_ante = te$coef[2,1]
@@ -521,7 +565,73 @@
   
   te_results <- df_tandem %>%
     group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x))
+    group_modify(~ calc_te(.x, "ante_step", "post_step"))
+  
+  te_results %>%
+    pivot_longer(cols = c(te_ante_post, te_post_ante), 
+                 names_to = "direction", 
+                 values_to = "te_value") |>
+    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
+    geom_point(position = position_dodge(0.5))
+  
+  
+  te_results <- df_tandem %>%
+    group_by(species, type, pair_event) %>%
+    group_modify(~ calc_te(.x, "ante_direction_change", "post_step"))
+  
+  te_results %>%
+    pivot_longer(cols = c(te_ante_post, te_post_ante), 
+                 names_to = "direction", 
+                 values_to = "te_value") |>
+    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
+    geom_point(position = position_dodge(0.5))
+  
+  
+  te_results <- df_tandem %>%
+    group_by(species, type, pair_event) %>%
+    group_modify(~ calc_te(.x, "ante_step", "post_direction_change"))
+  
+  te_results %>%
+    pivot_longer(cols = c(te_ante_post, te_post_ante), 
+                 names_to = "direction", 
+                 values_to = "te_value") |>
+    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
+    geom_point(position = position_dodge(0.5))
+  
+  te_results <- df_tandem %>%
+    group_by(species, type, pair_event) %>%
+    group_modify(~ calc_te(.x, "ante_direction_change", "post_direction_change"))
+  
+  te_results %>%
+    pivot_longer(cols = c(te_ante_post, te_post_ante), 
+                 names_to = "direction", 
+                 values_to = "te_value") |>
+    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
+    geom_point(position = position_dodge(0.5))
+  
+  
+  te_results <- df_tandem %>%
+    group_by(species, type, pair_event) %>%
+    group_modify(~ calc_te(.x, "ante_pause", "post_direction_change"))
+  
+  te_results %>%
+    pivot_longer(cols = c(te_ante_post, te_post_ante), 
+                 names_to = "direction", 
+                 values_to = "te_value") |>
+    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
+    geom_point(position = position_dodge(0.5))
+  
+  te_results <- df_tandem %>%
+    group_by(species, type, pair_event) %>%
+    group_modify(~ calc_te(.x, "ante_direction_change", "post_pause"))
+  
+  te_results %>%
+    pivot_longer(cols = c(te_ante_post, te_post_ante), 
+                 names_to = "direction", 
+                 values_to = "te_value") |>
+    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
+    geom_point(position = position_dodge(0.5))
+  
   
   
   # Updated function to handle a specific lag
@@ -675,10 +785,4 @@
          width = 4, height = 4)
 }
 
-# leader swing ----
-ggplot(df_tra %>% filter(partner_dis < 2 & post_step < 1.5), 
-       aes(x = post_step, y = abs(p_to_a_angle_change))) +
-  #geom_point() +
-  stat_smooth()+
-  facet_wrap(species~type)
 
