@@ -397,16 +397,20 @@
     ) %>% filter(partner_dis < 2)
   
   step_dist_plot <- function(species_name){
-    p <- ggplot(df_long %>% filter(species == species_name), aes(x = step, y = type,
+    p <- ggplot(df_long %>% filter(species == species_name), aes(x = step,
              fill = pos)) +
-      geom_density_ridges(col = "gray20", size = 0.5,
-                          alpha = 0.75, scale = 1, rel_min_height = 0.01) +
-      theme_ridges(font_size = 11) +
+      geom_density(col = "gray20", size = 0.5,
+                          alpha = 0.75) +
+      theme_bw(base_size = 11) + 
+      facet_wrap(~type)+
       scale_x_continuous(limits=c(0,1.3), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
       scale_y_discrete(expand = c(0, 0)) +
       theme(aspect.ratio = 1,
             #legend.position = c(0.60,0.95)) +
-            legend.position = "none") +
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank()) +
       geom_vline(xintercept = 0.20, linetype = 2, alpha= 0.6) +
       labs(x = "Step length (body length)", y = "", fill = "") +
       scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
