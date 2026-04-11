@@ -12,6 +12,8 @@
   library(tidyverse)
   library(purrr)
   library(slider)
+  library(dplyr)
+  library(broom)
   
   library(RTransferEntropy)
   library(lme4)
@@ -26,6 +28,7 @@
 
 # data prep ----
 {
+  load("data_fmt/dis_comp.rda")
   # trajectory read
   {
     df_tra_list <- list()
@@ -114,6 +117,14 @@
       )
   }
   
+  # add post to ante angle
+  {
+    df_tra <- df_tra %>% filter(!(name %in% c(remove_list))) |>
+      mutate(p_to_a_angle = atan2(y0 - y1, x0 - x1),
+             p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
+             p_to_a_angle_change_deg = abs(p_to_a_angle_change))
+  }
+  
   # pausing behaviors
   {
     df_pause <- df_tra %>%
@@ -168,33 +179,6 @@
     
   }
   
-  # transition structure analysis
-  df_trans <- df_tandem |> select(name, species, study, type, ante_pause,
-                                  post_pause, state, pair_event)
-  
-  df_trans <- df_trans %>% group_by(pair_event) %>% arrange(pair_event) %>% 
-    mutate( state_next = lead(state) ) %>%
-    filter(!is.na(state_next)) %>%
-    ungroup()
-  
-  ## transition probability within each group
-  df_trans_probs <- df_trans %>% group_by(species, type) |>
-    count(state, state_next) %>%
-    group_by(state) %>%
-    mutate(prob = n / sum(n)) %>%
-    ungroup() 
-
-  df_trans_probs %>%
-    filter(state == "FF", state_next %in% c("TF", "FT"))
-  
-  
-  ggplot(df_trans_probs, aes(x = state, y = state_next, fill = prob)) +
-    geom_tile() +
-    scale_fill_viridis_c() +
-    theme_minimal() +
-    facet_grid(species~type)
-  
-  
   # straightness index
   {
     k <- 5
@@ -238,7 +222,7 @@
                      binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
       facet_grid(species~type, labeller = as_labeller(all_labels), switch = "both") +
       scale_x_continuous(breaks = seq(0.8, 1.2, 0.1)) +
-      coord_cartesian(xlim = c(0.85, 1.15))+
+      coord_cartesian(xlim = c(0.9, 1.1))+
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
       geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
@@ -259,53 +243,55 @@
            width = 3.5, height = 3.5)
     
     # stat
-    species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
-    
-    results <- df %>%
-      group_by(species, type) %>%
-      summarize(
-        test = list(t.test(PSI_diff, alternative = "less", mu = 1)),
-        .groups = "drop"
-      ) %>%
-      mutate(
-        formatted = pmap_chr(list(as.character(species), as.character(type), test), 
-                             function(sp, ty, r) {
-          sp_name <- species_names[[sp]]
-          
-          sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
-                  tools::toTitleCase(ty), 
-                  sp_name, 
-                  r$parameter, 
-                  r$statistic, 
-                  r$p.value)
-        })
-      )
-    
-    full_text <- c("## Straightness comparison",
-                   "### One-sample t-test",
-                   "one-sample t-test to test if the straightness ratio is smaller than 1\r\n", 
-      results |> pull(formatted))
-    
-    
-    # comp between species / type
-    r <- lmer(PSI_diff ~ species * type + (1|study), data = df)
-    r1 <- summary(r)
-    r2 <- Anova(r)
-    
-    stats_text <- sprintf("LMM, %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
-                          c("species", "type", "interaction"),
-                          r2$Df[1:3], 
-                          r2$Chisq[1:3], 
-                          r2$`Pr(>Chisq)`[1:3])
-    
-    full_text <- c(full_text, 
-                   "### LMM type II ANOVA comp between species / type\r\n", 
-                   paste(deparse(formula(r)), "\r\n", collapse = ""),
-                         stats_text)
-    
-    output_file <- "output/straightness_stat.md"
-    writeLines(full_text, output_file)
-    
+    {
+      species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
+      
+      results <- df %>%
+        group_by(species, type) %>%
+        summarize(
+          test = list(t.test(PSI_diff, alternative = "less", mu = 1)),
+          .groups = "drop"
+        ) %>%
+        mutate(
+          formatted = pmap_chr(list(as.character(species), as.character(type), test), 
+                               function(sp, ty, r) {
+            sp_name <- species_names[[sp]]
+            
+            sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
+                    tools::toTitleCase(ty), 
+                    sp_name, 
+                    r$parameter, 
+                    r$statistic, 
+                    r$p.value)
+          })
+        )
+      
+      full_text <- c("## Straightness comparison",
+                     "### One-sample t-test",
+                     "one-sample t-test to test if the straightness ratio is smaller than 1\r\n", 
+        results |> pull(formatted))
+      
+      
+      # comp between species / type
+      r <- lmer(PSI_diff ~ species * type + (1|study), data = df)
+      r1 <- summary(r)
+      r2 <- Anova(r)
+      
+      stats_text <- sprintf("LMM, %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
+                            c("species", "type", "interaction"),
+                            r2$Df[1:3], 
+                            r2$Chisq[1:3], 
+                            r2$`Pr(>Chisq)`[1:3])
+      
+      full_text <- c(full_text, 
+                     "### LMM type II ANOVA comp between species / type\r\n", 
+                     paste(deparse(formula(r)), "\r\n", collapse = ""),
+                           stats_text)
+      
+      output_file <- "output/straightness_stat.md"
+      writeLines(full_text, output_file)
+    }
+      
     
   }
   
@@ -329,8 +315,8 @@
       geom_histogram(aes(y = after_stat(ncount), fill = species), 
                      binwidth = 0.02, boundary = 0, color = "white", linewidth = 0.2) +
       facet_grid(species~type, labeller = as_labeller(all_labels), switch = "both") +
-      scale_x_continuous(breaks = seq(0.4, 1.6, 0.6)) +
-      coord_cartesian(xlim = c(0.35, 1.65))+
+      scale_x_continuous(breaks = seq(0.5, 1.5, 0.5)) +
+      coord_cartesian(xlim = c(0.5, 1.5))+
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
       geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
@@ -350,58 +336,60 @@
            width = 3.5, height = 3.5)
     
     # stat
-    species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
-    
-    results <- df %>%
-      group_by(species, type) %>%
-      summarize(
-        test = list(t.test(mean_angle_diff, alternative = "greater", mu = 1)),
-        .groups = "drop"
-      ) %>%
-      mutate(
-        formatted = pmap_chr(list(as.character(species), as.character(type), test), 
-                             function(sp, ty, r) {
-                               sp_name <- species_names[[sp]]
-                               
-                               sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
-                                       tools::toTitleCase(ty), 
-                                       sp_name, 
-                                       r$parameter, 
-                                       r$statistic, 
-                                       r$p.value)
-                             })
-      )
-    
-    full_text <- c("## turning angle SD comparison",
-                   "### One-sample t-test",
-                   "one-sample t-test to test if the straightness ratio is smaller than 1\r\n", 
-                   results |> pull(formatted))
-    
-    # comp between species / type
-    r <- lmer(mean_angle_diff ~ species * type + (1|study), data = df)
-    r1 <- summary(r)
-    r2 <- Anova(r)
-    
-    stats_text <- sprintf("LMM, %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
-                          c("species", "type", "interaction"),
-                          r2$Df[1:3], 
-                          r2$Chisq[1:3], 
-                          r2$`Pr(>Chisq)`[1:3])
-    
-    full_text <- c(full_text, 
-                   "### LMM type II ANOVA comp between species / type\r\n", 
-                   paste(deparse(formula(r)), "\r\n", collapse = ""),
-                   stats_text)
-    
-    output_file <- "output/turning_stat.md"
-    writeLines(full_text, output_file)
+    {
+      species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
+      
+      results <- df %>%
+        group_by(species, type) %>%
+        summarize(
+          test = list(t.test(mean_angle_diff, alternative = "greater", mu = 1)),
+          .groups = "drop"
+        ) %>%
+        mutate(
+          formatted = pmap_chr(list(as.character(species), as.character(type), test), 
+                               function(sp, ty, r) {
+                                 sp_name <- species_names[[sp]]
+                                 
+                                 sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
+                                         tools::toTitleCase(ty), 
+                                         sp_name, 
+                                         r$parameter, 
+                                         r$statistic, 
+                                         r$p.value)
+                               })
+        )
+      
+      full_text <- c("## turning angle SD comparison",
+                     "### One-sample t-test",
+                     "one-sample t-test to test if the straightness ratio is smaller than 1\r\n", 
+                     results |> pull(formatted))
+      
+      # comp between species / type
+      r <- lmer(mean_angle_diff ~ species * type + (1|study), data = df)
+      r1 <- summary(r)
+      r2 <- Anova(r)
+      
+      stats_text <- sprintf("LMM, %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
+                            c("species", "type", "interaction"),
+                            r2$Df[1:3], 
+                            r2$Chisq[1:3], 
+                            r2$`Pr(>Chisq)`[1:3])
+      
+      full_text <- c(full_text, 
+                     "### LMM type II ANOVA comp between species / type\r\n", 
+                     paste(deparse(formula(r)), "\r\n", collapse = ""),
+                     stats_text)
+      
+      output_file <- "output/turning_stat.md"
+      writeLines(full_text, output_file)
+    }
     
   }
 }
 
 # plot step length distribution ----
 {
-  df_long <- df_tra %>%
+  df_long <- df_pause %>% 
     pivot_longer(
       cols = matches("^(ante|post)_"),
       names_to = c("pos", ".value"),
@@ -431,99 +419,248 @@
   }
   step_dist_plot("Ret_spe")
   step_dist_plot("Cop_for")
-
-  
 }
 
-# proportion of pausing patterns ----
+# pausing patterns ----
 {
-  df_prop <- df_pause |> filter(partner_dis < 2) |>
-    count(group, state) |>
-    group_by(group) |>
-    mutate(prop = n / sum(n)) |>
-    ungroup()
+  # pause prop
+  {
+    df_prop <- df_pause |> filter(partner_dis < 2) |>
+      count(group, state) |>
+      group_by(group) |>
+      mutate(prop = n / sum(n)) |>
+      ungroup()
+    
+    p_prop <- ggplot(df_prop, aes(x = state, y = prop, fill = state)) +
+      geom_col(color = "white", width = 0.7) +
+      geom_text(aes(label = scales::percent(prop, accuracy = 0.1)),
+                vjust = -0.4, size = 3) +
+      facet_wrap(~ group, scales = "free_y") +
+      scale_fill_viridis_d(option = "D", end = 0.85) +
+      scale_y_continuous(labels = scales::percent_format(), 
+                         breaks = c(0, 0.5, 1),
+                         limits = c(0,1),
+                         expand = expansion(mult = c(0, 0))) +
+      labs(
+        x = "State (ante | post)",
+        y = "Proportion"
+      ) +
+      theme_bw(base_size = 11) +
+      theme(
+        aspect.ratio       = 1,
+        legend.position    = "none",
+        panel.grid         = element_blank(),
+        strip.background   = element_blank(),
+        strip.text         = element_text(face = "bold.italic")
+      )
+    
+    p_prop
+    
+    ggsave(plot = p_prop, filename = "output/pause_patterns.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 4)
+    
+    ggsave(plot = p_prop, filename = "output/pause_patterns.png", 
+           width = 4, height = 4)
+  }
   
-  p_prop <- ggplot(df_prop, aes(x = state, y = prop, fill = state)) +
-    geom_col(color = "white", width = 0.7) +
-    geom_text(aes(label = scales::percent(prop, accuracy = 0.1)),
-              vjust = -0.4, size = 3) +
-    facet_wrap(~ group, scales = "free_y") +
-    scale_fill_viridis_d(option = "D", end = 0.85) +
-    scale_y_continuous(labels = scales::percent_format(), 
-                       breaks = c(0, 0.5, 1),
-                       limits = c(0,1),
-                       expand = expansion(mult = c(0, 0))) +
-    labs(
-      x = "State (ante | post)",
-      y = "Proportion"
-    ) +
-    theme_bw(base_size = 11) +
-    theme(
-      aspect.ratio       = 1,
-      legend.position    = "none",
-      panel.grid         = element_blank(),
-      strip.background   = element_blank(),
-      strip.text         = element_text(face = "bold.italic")
-    )
+  # asymmetry
+  {
+    df_summary <- df_pause %>% filter(partner_dis < 2) |>
+      group_by(name, species, study, type, group) %>%
+      summarize(
+        n_total = n(),
+        n_FF = sum(state == "FF"),
+        n_FT = sum(state == "FT"),
+        n_TF = sum(state == "TF"),
+        n_TT = sum(state == "TT"),
+        n_asym = n_FT + n_TF,
+        prop_asym = n_asym / n_total
+      )
+    
+    ggplot(df_summary |> filter(species == "Cop_for"),
+                aes(x = n_FT / n_total, y = n_TF / n_total)) +
+      geom_point() +
+      geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+      scale_x_log10(breaks = c( 0.01, 0.1), labels= c( 0.01, 0.1)) +
+      scale_y_log10(breaks = c( 0.01, 0.1), labels= c( 0.01, 0.1)) +
+      coord_fixed(ratio = 1, xlim = c(0.001, 0.2), ylim = c(0.001, 0.2)) +
+      facet_wrap(~type) +
+      theme_bw(base_size = 11) +
+      theme(aspect.ratio = 1,
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank()) +
+      labs(x = "Prop Follower pause - Leader move",
+           y = "Prop Follower pause - Leader move")
+    
+    ggsave(filename = "output/pause_asymmetry_Cop_for.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 3)
+    
+    ggplot(df_summary |> filter(species == "Ret_spe"),
+           aes(x = n_FT / n_total, y = n_TF / n_total)) +
+      geom_point() +
+      geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+      scale_x_log10(breaks = c(0.001, 0.01, 0.1), labels= c(0.001, 0.01, 0.1)) +
+      scale_y_log10(breaks = c(0.001, 0.01, 0.1), labels= c(0.001, 0.01, 0.1)) +
+      coord_fixed(ratio = 1, xlim = c(0.0001, 0.2), ylim = c(0.0001, 0.2)) +
+      facet_wrap(~group) +
+      theme_classic(base_size = 11) +
+      theme(aspect.ratio = 1,
+            legend.position = "none") +
+      labs(x = "Prop Follower pause - Leader move",
+           y = "Prop Follower pause - Leader move")
+    
+    ggsave(filename = "output/pause_asymmetry_Ret_spe.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 3)
+  }
   
-  p_prop
-  
-  ggsave(plot = p_prop, filename = "output/pause_patterns.pdf", 
-         device = cairo_pdf, family = "Arial",
-         width = 4, height = 4)
-  
-  ggsave(plot = p_prop, filename = "output/pause_patterns.png", 
-         width = 4, height = 4)
+  # post to ante angle change
+  {
+    remove_list <- df_summary |> filter(prop_asym < 0.01) |> pull(name)
+    
+    df_compare <- df_pause %>% filter(partner_dis < 2, !(name %in% remove_list)) |>
+      group_by(name, species, study, type, group, state) %>%
+      summarize(
+        mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
+      )
+    
+    ggplot(df_compare |> filter(species == "Cop_for"),
+           aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
+      geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
+      stat_summary()+
+      scale_y_continuous(limits = c(0, 0.55), breaks = c(0,0.5), labels = c(0,0.5)) +
+      facet_wrap(~type) +
+      theme_bw(base_size = 11) +
+      scale_color_viridis_d(option = "D", begin = 0, end = 0.85) +
+      theme(aspect.ratio = 1,
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank()) +
+      labs(x = "Pause pattern",
+           y = "Post-ante angle change (rad)")
+    
+    ggsave(filename = "output/PostAnteAngleChange_Cop_for.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 3)
+    
+    ggplot(df_compare |> filter( species == "Ret_spe"),
+           aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
+      geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
+      stat_summary()+
+      scale_y_continuous(limits = c(0, 0.55), breaks = c(0,0.5), labels = c(0,0.5)) +
+      facet_wrap(~type) +
+      theme_bw(base_size = 11) +
+      scale_color_viridis_d(option = "D", begin = 0, end = 0.85) +
+      theme(aspect.ratio = 1,
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank()) +
+      labs(x = "Pause pattern",
+           y = "Post-ante angle change (rad)")
+    
+    ggsave(filename = "output/PostAnteAngleChange_Ret_spe.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 3)
+  }
   
   # stat
   ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
+  {
+    df_stat <- df_pause |> filter(partner_dis < 2) |> select(species,study, type, name, ante_pause, post_pause, state)
+    df_stat
+    
+    calc_asym <- function(df) {
+      df %>%
+        summarize(
+          TF = sum(ante_pause & !post_pause),
+          FT = sum(!ante_pause & post_pause),
+          .by = c(species, type)
+        ) %>%
+        mutate(asym = log((FT + 0.5) / (TF + 0.5)))
+    }
+    obs <- df_stat |> calc_asym()
+    
+    # randomization test
+    {
+      permute <- function(df) {
+        df %>%
+          group_by(species, type, name) %>%
+          mutate(
+            post_pause = sample(post_pause)
+          ) %>%
+          ungroup()
+      }
+      
+      nperm <- 500
+      
+      null <- replicate(nperm, {
+        df_stat %>%
+          permute() %>%
+          calc_asym()
+      }, simplify = FALSE) %>%
+        bind_rows(.id = "perm_id")
+      
+      res <- null %>%
+        left_join(obs, by = c("species", "type"), suffix = c("_null", "_obs"))
+      
+      pvals <- res %>%
+        summarize(
+          p = mean(asym_null >= asym_obs),
+          .by = c(species, type)
+        )
+      pvals
+    }
+  }
   
-  df_summary <- df_tandem %>%
-    group_by(name, species, study, type, group) %>%
-    summarize(
-      n_total = n(),
-      n_FF = sum(state == "FF"),
-      n_FT = sum(state == "FT"),
-      n_TF = sum(state == "TF"),
-      n_TT = sum(state == "TT"),
-      n_asym = n_FT + n_TF,
-      prop_asym = n_asym / n_total
+  ## angle 
+  group_list <- unique(df_compare$group)
+  
+  full_text <- c()
+  results <- list()
+  
+  for (i_g in group_list) {
+    
+    df_sub <- df_compare[df_compare$group == i_g, ]
+    
+    r <- lmer(mean_p_to_a_angle_change_deg ~ state + (1|name), 
+              data = df_sub)
+    
+    r1 <- summary(r)
+    r2 <- Anova(r)
+    r3 <- summary(glht(r, linfct = mcp(state = "Tukey")))
+    
+    stats_text <- sprintf(
+      "LMM, group %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
+      i_g, r2$Df, r2$Chisq, r2$`Pr(>Chisq)`
     )
-  
-  ggplot(df_summary, aes(x = n_FT / n_total, y = n_TF / n_total)) +
-    geom_point() +
-    geom_abline(slope = 1, intercept = 0, linetype = "dashed")+
-    scale_x_log10() +
-    scale_y_log10() +
-    theme_classic()+
-    coord_fixed()+
-    facet_wrap(~group)
-  
-  remove_list <- df_summary |> filter(prop_asym < 0.01) |> pull(name)
-  
-  df_tandem <- df_tandem %>% filter(!(name %in% c(remove_list))) |>
-    mutate(p_to_a_angle = atan2(y0 - y1, x0 - x1),
-           p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
-           p_to_a_angle_change_deg = abs(p_to_a_angle_change))
-  df_compare <- df_tandem |> 
-    group_by(name, species, study, type, group, state) %>%
-    summarize(
-      mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
+    
+    tukey_text <- capture.output(summary(glht(r, linfct = mcp(state = "Tukey")))) |>
+      paste(collapse = "\r\n")
+    
+    full_text <- c( full_text,
+      paste0("### Group ", g, "\r\n"),
+      paste(deparse(formula(r)), "\r\n", collapse = ""),
+      stats_text,
+      "### Tukey pairwise comparison\r\n",
+      tukey_text
     )
+    
+    results[[as.character(g)]] <- list(
+      model = r,
+      summary = r1,
+      anova = r2,
+      tukey = r3
+    )
+  }
   
-  ggplot(df_compare |> filter(state %in% c("FF", "FT")),
-         aes(x = state, y = mean_p_to_a_angle_change_deg)) +
-    geom_point(alpha = 0.4) +
-    theme_classic() +
-    facet_wrap(~group)
-  
-  ggplot(df_compare |> filter(state %in% c("FF", "TF")),
-         aes(x = state, y = mean_p_to_a_angle_change_deg)) +
-    geom_point(alpha = 0.4) +
-    theme_classic() +
-    facet_wrap(~group)
-  
-  
+  output_file <- "output/p_to_a_angle_comp.md"
+  writeLines(full_text, output_file)
 }
   
 # tandem duration ----
@@ -553,93 +690,99 @@
 
 # transfer entropy ----
 {
-  calc_te <- function(df, var_ante, var_post) {
-    print(df$name[1])
-    te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
-                           nboot = 0, quiet = T)
-    data.frame(
-      te_ante_post = te$coef[1,1], 
-      te_post_ante = te$coef[2,1]
-    )
+  # transfer entropy with lag = 1
+  {
+    # calc
+    if(F){
+      calc_te <- function(df, var_ante, var_post) {
+        print(paste(df$name[1], var_ante, var_post))
+        te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
+                               nboot = 100, quiet = T)
+        data.frame(
+          te_ante_post = te$coef[1,2], 
+          te_post_ante = te$coef[2,2]
+        )
+      }
+      
+      df_tandem|>colnames()
+      ante_vals <- c("x0", "y0", "ante_theta_prev", "ante_pause", "ante_step", "ante_direction_change")
+      post_vals <- c("x1", "y1", "post_theta_prev", "post_pause", "post_step", "post_direction_change")
+      combos <- data.frame(ante = ante_vals, post = post_vals)
+      all_te_results <- combos %>%
+        pmap_dfr(function(ante, post) {
+          df_tandem %>%
+            group_by(species, type, pair_event) %>%
+            group_modify(~ calc_te(.x, ante, post)) %>%
+            mutate(ante_var = ante, post_var = post)
+        })
+      
+      save(all_te_results, file = "data_fmt/all_te_results.rda")
+    }
+    
+    # plot
+    load("data_fmt/all_te_results.rda")
+    
+    all_te_results %>% filter(species == "Cop_for") |>
+      ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
+      geom_jitter(alpha = 0.1, width = 0.1) +
+      stat_summary()+
+      coord_flip(ylim = c(-0.1, 0.2)) +
+      scale_y_continuous(breaks = c(-0.1, 0, 0.1, 0.2), labels = c(-0.1, 0, 0.1, 0.2)) +
+      facet_wrap(~type)+
+      geom_hline(yintercept = 0, linetype = 2) +
+      theme_bw(base_size = 10) +
+      labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") +
+      theme(aspect.ratio = 2,
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank())
+    
+    ggsave("output/transfer_entropy_Cop_for.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 6, height = 5)
+    
+    all_te_results %>% filter(species == "Ret_spe") |>
+      ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
+      geom_jitter(alpha = 0.1, width = 0.1) +
+      stat_summary()+
+      coord_flip(ylim = c(-0.1, 0.25)) +
+      scale_y_continuous(breaks = c(-0.1, 0, 0.1, 0.2), labels = c(-0.1, 0, 0.1, 0.2)) +
+      facet_wrap(~type)+
+      geom_hline(yintercept = 0, linetype = 2) +
+      theme_bw(base_size = 10) +
+      labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") +
+      theme(aspect.ratio = 2,
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank())
+    
+    ggsave("output/transfer_entropy_Ret_spe.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 6, height = 5)
+    
+    res <- all_te_results %>%
+      mutate(treat = paste(ante_var, post_var),
+             te_diff = te_ante_post - te_post_ante) |>
+      group_by(treat, species, type) |>
+      reframe(tidy(t.test(te_diff, alternative = "greater", mu = 0)))
+    
+    res <- res |> mutate(
+      estimate = round(estimate, 3),
+      statistic   = round(statistic  , 3),
+      p.value = round(  p.value, 3)  ) |>
+      select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
+    
+    write.table(res, "output/transfer_entropy.csv", sep=",", row.names=FALSE)
   }
   
-  te_results <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x, "ante_step", "post_step"))
   
-  te_results %>%
-    pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                 names_to = "direction", 
-                 values_to = "te_value") |>
-    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
-    geom_point(position = position_dodge(0.5))
-  
-  
-  te_results <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x, "ante_direction_change", "post_step"))
-  
-  te_results %>%
-    pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                 names_to = "direction", 
-                 values_to = "te_value") |>
-    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
-    geom_point(position = position_dodge(0.5))
-  
-  
-  te_results <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x, "ante_step", "post_direction_change"))
-  
-  te_results %>%
-    pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                 names_to = "direction", 
-                 values_to = "te_value") |>
-    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
-    geom_point(position = position_dodge(0.5))
-  
-  te_results <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x, "ante_direction_change", "post_direction_change"))
-  
-  te_results %>%
-    pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                 names_to = "direction", 
-                 values_to = "te_value") |>
-    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
-    geom_point(position = position_dodge(0.5))
-  
-  
-  te_results <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x, "ante_pause", "post_direction_change"))
-  
-  te_results %>%
-    pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                 names_to = "direction", 
-                 values_to = "te_value") |>
-    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
-    geom_point(position = position_dodge(0.5))
-  
-  te_results <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te(.x, "ante_direction_change", "post_pause"))
-  
-  te_results %>%
-    pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                 names_to = "direction", 
-                 values_to = "te_value") |>
-    ggplot(aes(x = interaction(species, type), y = te_value, col = direction)) +
-    geom_point(position = position_dodge(0.5))
-  
-  
-  
-  # Updated function to handle a specific lag
-  calc_te_lagged <- function(df, lags) {
+  # check lag > 1
+  calc_te_lagged <- function(df, lags, var_ante, var_post) {
+    print(paste(df$name[1], var_ante, var_post))
     map_dfr(lags, function(l) {
-      te <- transfer_entropy(as.numeric(df$ante), as.numeric(df$post), 
-                             lx = l, ly = l, nboot = 0)
-      
+      te <- transfer_entropy(as.numeric(df[[var_ante]]), 
+                             as.numeric(df[[var_post]]),
+                             lx = l, ly = l, nboot = 0, quiet = T)
       data.frame(
         lag = l,
         te_ante_post = te$coef[1, 1], 
@@ -648,12 +791,16 @@
     })
   }
   
-  # Run the analysis for lags 1 through 10
-  te_lag_results <- df_pause_long %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te_lagged(.x, lags = 1:10))
-  
-  save(te_lag_results, file = "data_fmt/transfer_entropy_pause.rda")
+  combos <- data.frame(ante = ante_vals, post = post_vals)
+  all_te_results_lag <- combos %>%
+    pmap_dfr(function(ante, post) {
+      df_tandem %>%
+        group_by(species, type, pair_event) %>%
+        group_modify(~ calc_te_lagged(.x, lags = 1:10, ante, post)) %>%
+        mutate(ante_var = ante, post_var = post)
+    })
+
+  save(all_te_results_lag, file = "data_fmt/all_te_results_lag.rda")
   
   # Pivot for plotting
   te_lag_long <- te_lag_results %>%
@@ -685,51 +832,14 @@
          y = "Transfer Entropy (bits)")
   
   
-  # Run the analysis for lags 1 through 10
-  # Updated function to handle a specific lag
-  calc_te_lagged <- function(df, lags, x_name, y_name) {
-    map_dfr(lags, function(l) {
-      te <- transfer_entropy(as.numeric(df[[x_name]]), as.numeric(df[[y_name]]), 
-                             lx = l, ly = l, nboot = 0)
-      
-      data.frame(
-        lag = l,
-        te_ante_post = te$coef[1, 1], 
-        te_post_ante = te$coef[2, 1]
-      )
-    })
-  }
-  
-  te_lag_results_step <- df_tandem %>%
-    group_by(species, type, pair_event) %>%
-    group_modify(~ calc_te_lagged(.x, lags = 1:10, x = "ante_step", y = "post_step"))
-  
-  save(te_lag_results_step, file = "data_fmt/transfer_entropy_step.rda")
-  
-  
-  te_lag_results_step %>% 
-    mutate( te_diff = te_ante_post - te_post_ante) |>
-    group_by(lag, species, type) |>
-    summarise( te_ante_post  = mean(te_ante_post ),
-               te_post_ante  = mean(te_post_ante ),
-               te_diff  = mean(te_diff )
-    ) |> ungroup() |>
-    ggplot(aes(x = lag)) +
-    geom_point(aes(y = te_ante_post), col = 1) +
-    geom_point(aes(y = te_post_ante), col = 2) +
-    geom_point(aes(y = te_diff), col = 3) +
-    facet_wrap(type~species)
 }
 
 # lagged distance ----
 {
-  df_lag <- df_tandem |> select(time, x0, y0, x1, y1, pair_event, species, type, group)
+  df_lag <- df_tandem |> dplyr::select(time, x0, y0, x1, y1, pair_event, species, type, group)
   
   lags <- 0:5
-  library(dplyr)
-  
-  lags <- 0:5
-  
+
   df_lagged_dist <- lapply(lags, function(L) {
     df_lag %>%
       group_by(pair_event) %>%
