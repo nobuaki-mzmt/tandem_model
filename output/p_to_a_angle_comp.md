@@ -27,7 +27,7 @@ TT - FT == 0 -0.220030   0.012572 -17.502   <1e-06 ***
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 (Adjusted p values reported -- single-step method)
 
-### Group Ret_spe | tandem
+### Group Cop_for | tandem
 
 mean_p_to_a_angle_change_deg ~ state + (1 | name) 
 
@@ -46,17 +46,17 @@ Fit: lmer(formula = mean_p_to_a_angle_change_deg ~ state + (1 | name),
 
 Linear Hypotheses:
              Estimate Std. Error z value Pr(>|z|)    
-TF - FF == 0  0.04190    0.01082   3.872  0.00065 ***
-FT - FF == 0  0.13646    0.01082  12.611  < 1e-04 ***
-TT - FF == 0 -0.08928    0.01082  -8.251  < 1e-04 ***
-FT - TF == 0  0.09456    0.01082   8.738  < 1e-04 ***
-TT - TF == 0 -0.13119    0.01082 -12.123  < 1e-04 ***
-TT - FT == 0 -0.22575    0.01082 -20.862  < 1e-04 ***
+TF - FF == 0  0.04190    0.01082   3.872   <0.001 ***
+FT - FF == 0  0.13646    0.01082  12.611   <0.001 ***
+TT - FF == 0 -0.08928    0.01082  -8.251   <0.001 ***
+FT - TF == 0  0.09456    0.01082   8.738   <0.001 ***
+TT - TF == 0 -0.13119    0.01082 -12.123   <0.001 ***
+TT - FT == 0 -0.22575    0.01082 -20.862   <0.001 ***
 ---
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 (Adjusted p values reported -- single-step method)
 
-### Group Ret_spe | tandem
+### Group Cop_for | solo
 
 mean_p_to_a_angle_change_deg ~ state + (1 | name) 
 
@@ -85,7 +85,7 @@ TT - FT == 0 -0.30922    0.01645 -18.792   <1e-04 ***
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 (Adjusted p values reported -- single-step method)
 
-### Group Ret_spe | tandem
+### Group Ret_spe | solo
 
 mean_p_to_a_angle_change_deg ~ state + (1 | name) 
 
