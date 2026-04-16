@@ -11,7 +11,6 @@
   library(tidyr)
   library(tidyverse)
   library(purrr)
-  library(slider)
   library(dplyr)
   library(broom)
   
@@ -74,11 +73,11 @@
     df_ind <- df_ind %>% mutate(
       bodyLength = (bodyLength0 + bodyLength1)/2,
       name = paste(name, type, sep = "_")) %>%
-      select(name, species, type, bodyLength)
+      dplyr::select(name, species, type, bodyLength)
     
     df_tra <- df_tra %>% 
       mutate(name = paste(name, type, sep = "_")) %>%
-      left_join(df_ind %>% select(-species, - type),  by = "name") %>%
+      left_join(df_ind %>% dplyr::select(-species, - type),  by = "name") %>%
       mutate(x0 = x0 / bodyLength,
              x1 = x1 / bodyLength,
              y0 = y0 / bodyLength,
@@ -160,7 +159,7 @@
           NA_character_
         )
       ) |>
-      select(-in_range, -cluster_start, -cluster_idx) |>
+      dplyr::select(-in_range, -cluster_start, -cluster_idx) |>
       ungroup()
     
     df_pair_dur <- df_tandem |>
@@ -575,7 +574,7 @@
   # stat
   ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
   {
-    df_stat <- df_pause |> filter(partner_dis < 2) |> select(species,study, type, name, ante_pause, post_pause, state)
+    df_stat <- df_pause |> filter(partner_dis < 2) |> dplyr::select(species,study, type, name, ante_pause, post_pause, state)
     df_stat
     
     calc_asym <- function(df) {
@@ -773,7 +772,7 @@
       estimate = round(estimate, 3),
       statistic   = round(statistic  , 3),
       p.value = round(  p.value, 3)  ) |>
-      select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
+      dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
     
     write.table(res, "output/transfer_entropy.csv", sep=",", row.names=FALSE)
     
@@ -786,7 +785,7 @@
         estimate = round(estimate, 3),
         statistic   = round(statistic  , 3),
         p.value = round(  p.value, 3)  ) |>
-      select(treat, species, estimate, statistic, p.value, parameter, method, alternative)
+      dplyr::select(treat, species, estimate, statistic, p.value, parameter, method, alternative)
     
   }
   
@@ -862,13 +861,15 @@
     ante_vals <- c("ante_direction_change", "ante_pause")
     post_vals <- c("post_pause", "post_direction_change")
     combos <- data.frame(ante = ante_vals, post = post_vals)
-    all_te_results <- combos %>%
+    pause_curve_te_results <- combos %>%
       pmap_dfr(function(ante, post) {
         df_tandem %>%
           group_by(species, type, pair_event) %>%
           group_modify(~ calc_te(.x, ante, post)) %>%
           mutate(ante_var = ante, post_var = post)
       })
+    
+    save(pause_curve_te_results, file = "data_fmt/pause_curve_te_results.rda")
     
     all_te_results <- all_te_results %>%  mutate(treat = paste(ante_var, post_var),
                                te_diff = te_ante_post - te_post_ante)
@@ -913,9 +914,8 @@
       p.value = round(  p.value, 3)  ) |>
       dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
     
-    res <- all_te_results %>%
-      mutate(treat = as.factor(paste(ante_var, post_var)),
-             te_diff = te_ante_post - te_post_ante) |>
+    all_te_results %>%
+      mutate(treat = as.factor(paste(ante_var, post_var))) |>
       group_by(species, type) |>
       reframe(
         tidy(t.test(
@@ -977,7 +977,7 @@
       estimate = round(estimate, 3),
       statistic   = round(statistic  , 3),
       p.value = round(  p.value, 3)  ) |>
-      select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
+      dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
     
     write.table(res, "output/transfer_entropy.csv", sep=",", row.names=FALSE)
   }

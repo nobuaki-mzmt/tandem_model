@@ -28,6 +28,7 @@
   euclid_dis <- function(x0, y0, x1, y1){
     sqrt((x0-x1)*(x0-x1) + (y0-y1)*(y0-y1))
   }
+  euclid <- function(x0, y0, x1, y1) sqrt((x0 - x1)^2 + (y0 - y1)^2)
   
 }
 
@@ -125,11 +126,6 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
       
       partner_dis <- euclid_dis(df$x0, df$y0, df$x1, df$y1)
       
-      #thresh_max <- quantile(partner_dis, probs = 0.9, na.rm = FALSE)
-      #thresh_min <- quantile(partner_dis, probs = 0.1, na.rm = FALSE)
-      #truehist(partner_dis, xlim = c(0,3), h = 0.01)
-      #print(sprintf("thresh max: %.3f, thresh min: %.3f", thresh_max, thresh_min))
-      
       df_sim_res <- sim_run(df, id_list, thresh_max = 2, thresh_min = 0.5)
       save(df_sim_res, file = sprintf("data_fmt/sim_res/simres_%s_%s.rda", species_focal, data_type))
     }
@@ -217,10 +213,8 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   param_SA(scale_BL(df_tra, df_ind), "Tem_rug", "tandem")
 }
 
-# 2026-04-02 07:48: tandem threshold as 0.5 ~ 2 body length as fixed across all
-
-
 # Obtain Best Parameter ----
+# for each dataset
 {
   folder_path <- "data_fmt/sim_res"
   file_list <- list.files(path = folder_path, pattern = "\\.rda$", full.names = TRUE)
@@ -281,8 +275,67 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   save(df_param, df_best_param, file = "data_fmt/best_param.rda")
 }
 
-ggplot(df_param, aes(dis_ratio, tandem_prop, col = species)) +
-  geom_point()
+# species level summary
+{
+  folder_path <- "data_fmt/sim_res"
+  load("data_fmt/dis_comp.rda")
+  list_param <- NULL
+  species_list = c("Cop_for", "Ret_spe")
+  
+  for (species_focal in species_list) {
+    load(sprintf("data_fmt/sim_res/simres_%s_solo.rda", species_focal))
+    df_sim <- df_sim_res
+    load(sprintf("data_fmt/sim_res/simres_%s_tandem.rda", species_focal))   
+    df_sim <- rbind(df_sim, df_sim_res)
+    
+    df_emp1 <- df_pair %>% filter(species == species_focal) %>% 
+      rename(video = name) %>% 
+      mutate(dis_ratio_emp = follower_dis_total/leader_dis_total,
+             tandem_prop_emp = tandem_time/total_time) %>%
+      dplyr::select(video, dis_ratio_emp, tandem_prop_emp)
+    
+    df_emp2 <- df_solo %>% filter(species == species_focal) %>% 
+      mutate(dis_ratio_emp = tip_dis_total/head_dis_total,
+             tandem_prop_emp = 1) %>%
+      dplyr::select(video, dis_ratio_emp, tandem_prop_emp)
+    
+    df_emp <- rbind(df_emp1, df_emp2)
+    
+    df_pred <- df_sim_res %>% 
+      mutate(dis_ratio = follower_dis/leader_dis) %>%
+      dplyr::select(alpha, lambda, mu, dis_ratio, video, tandem_prop)
+    
+    df_anal <- df_pred %>%
+      inner_join(df_emp, by = "video") %>%
+      mutate(
+        #sq_error = ((dis_ratio - dis_ratio_emp)^2)
+        sq_error = ((dis_ratio - dis_ratio_emp)^2 + (tandem_prop - tandem_prop_emp)^2)
+      )
+    
+    df_param <- df_anal %>%
+      group_by(alpha, lambda, mu) %>%
+      summarise(
+        RMSE = sqrt(mean(sq_error)),
+        dis_ratio = mean(dis_ratio),
+        tandem_prop = mean(tandem_prop),
+        n_videos = n(), 
+        .groups = "drop"
+      ) %>%
+      arrange(RMSE) %>%
+      #arrange(desc(tandem_prop)) %>%
+      filter(n_videos == max(n_videos)) %>%
+      slice_head(n = 100) %>%
+      mutate(
+        species = species_focal
+      )
+    
+    list_param[[length(list_param) + 1]] <- df_param
+  }
+  
+  df_param <- rbindlist(list_param)
+  df_best_param <- df_param %>% group_by(species) %>% filter(RMSE == min(RMSE))
+  save(df_param, df_best_param, file = "data_fmt/best_param_species.rda")
+}
 
 
 # sensitivity analysis ----
@@ -473,7 +526,6 @@ ggplot(df_param, aes(dis_ratio, tandem_prop, col = species)) +
   load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
   load("data_fmt/best_param.rda")
   
-  
   example_plot <- function(df_L, alpha, lambda, mu, bl = 1){
     theta <- seq(0, 2*pi, length.out = 500)
     c_x <- 45/bl + 45/bl * cos(theta)
@@ -549,3 +601,4 @@ ggplot(df_param, aes(dis_ratio, tandem_prop, col = species)) +
          width = 5, height = 3)
   
 }
+

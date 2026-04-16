@@ -319,7 +319,7 @@
         ) %>%
         ungroup()
       
-      df_tra <- df %>% select(name = video, time, 
+      df_tra <- df %>% dplyr::select(name = video, time, 
                               x0 = Head_x, y0 = Head_y, x1 = Tip_x, y1 = Tip_y)
       df_ind <- df %>% 
         mutate(name = video) %>%
