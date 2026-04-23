@@ -5,11 +5,11 @@ using namespace Rcpp;
 
 // [[Rcpp::export]]
 List tandem_sim(NumericMatrix xL,
-            NumericMatrix param_grid,
+                NumericVector lambda_list,
             double thresh_max, 
             double thresh_min) {
   
-  int param_n = param_grid.nrow();
+  int param_n = std::size(lambda_list);
   int frames  = xL.nrow();
   NumericMatrix xF = clone(xL); 
   
@@ -19,9 +19,7 @@ List tandem_sim(NumericMatrix xL,
   
   for(int i_p = 0; i_p < param_n; ++i_p){
     //print(i_p)
-    double alpha  = param_grid(i_p, 0);
-    double lambda = param_grid(i_p, 1);
-    double mu     = param_grid(i_p, 2);
+    double lambda = lambda_list(i_p);
     
     std::array<double, 2> xP = { xL(0, 0), xL(0, 1) };
     std::array<double, 2> e  = { 0, 0 };
@@ -45,23 +43,9 @@ List tandem_sim(NumericMatrix xL,
       e[0]  = xP[0] - xF(i_t-1, 0);
       e[1]  = xP[1] - xF(i_t-1, 1);
       
-      // (3) Follower's internal processing of the information
-      // y(t) = (1 - μ)y(t-1) + μe(t);
-      y[0] = (1 - mu) * y[0] + mu * e[0] * 0.8;
-      y[1] = (1 - mu) * y[1] + mu * e[1] * 0.8;
-      
-      // (4) Incorporate internal processing to locomotion
-      // vF(t) = (1-α)vF(t-1) + αy(t)
-      vF[0] = (1 - alpha) * vF[0] + alpha * y[0]; 
-      vF[1] = (1 - alpha) * vF[1] + alpha * y[1];
-      //vF[0] += alpha * y[0] - vF[0];
-      //vF[1] += alpha * y[1] - vF[1];
-      
-      
-      // (5) follower locomotion
-      // xF(t) = vF(t) + xF(t-1)
-      xF(i_t, 0) = xF(i_t-1, 0) + vF[0]; 
-      xF(i_t, 1) = xF(i_t-1, 1) + vF[1]; 
+      //(3)  Follower's locomotion
+      xF(i_t, 0) = xF(i_t-1, 0) + e[0]; 
+      xF(i_t, 1) = xF(i_t-1, 1) + e[1]; 
       
       // tandem check
       double dx = xL(i_t, 0) - xF(i_t, 0);
@@ -77,11 +61,6 @@ List tandem_sim(NumericMatrix xL,
         not_follow = 1;
         break;
       }
-      /*
-      if (i_t % 100 == 0) { // Print every 100th iteration to avoid flooding
-        Rcpp::Rcout << "Dist: " << dist << " Max: " << thresh_max << " Min: " << thresh_min << std::endl;
-      }
-      */
       
       // follower moved dis
       dx = xF(i_t, 0) - xF(i_t - 1, 0);
@@ -109,15 +88,11 @@ List tandem_sim(NumericMatrix xL,
 
 
 // [[Rcpp::export]]
-List get_xF(NumericMatrix xL,
-            double alpha,
-            double lambda,
-            double mu
-            ) {
+List get_xF(NumericMatrix xL, double lambda) {
   
   int frames  = xL.nrow();
   NumericMatrix xF = clone(xL); 
-  NumericMatrix xP = clone(xL); 
+  std::array<double, 2> xP = { xL(0, 0), xL(0, 1) };
   
   std::array<double, 2> e  = { 0, 0 };
   std::array<double, 2> y  = { 0, 0 };
@@ -129,34 +104,22 @@ List get_xF(NumericMatrix xL,
   for(int i_t = 1; i_t < frames; i_t++){
     // (1) proxy: Leader position cue
     //  xP(t) = (1-λ)xP(t-1) + λxL(t)
-    xP(i_t, 0) = (1 - lambda) * xP(i_t-1, 0) + lambda * xL(i_t, 0);
-    xP(i_t, 1) = (1 - lambda) * xP(i_t-1, 1) + lambda * xL(i_t, 1);
+    // (1) proxy: Leader position cue
+    //  xP(t) = (1-λ)xP(t-1) + λxL(t)
+    xP[0] = (1 - lambda) * xP[0] + lambda * xL(i_t, 0);
+    xP[1] = (1 - lambda) * xP[1] + lambda * xL(i_t, 1);
     
     //(2)  Follower's perception of cue
     //e(t) = xP(t) - xF(t-1)
-    e[0]  = xP(i_t, 0) - xF(i_t-1, 0);
-    e[1]  = xP(i_t, 1) - xF(i_t-1, 1);
+    e[0]  = xP[0] - xF(i_t-1, 0);
+    e[1]  = xP[1] - xF(i_t-1, 1);
     
-    // (3) Follower's internal processing of the information
-    // y(t) = (1 - μ)y(t-1) + μe(t);
-    y[0] = (1 - mu) * y[0] + mu * e[0];
-    y[1] = (1 - mu) * y[1] + mu * e[1];
+    xF(i_t, 0) = xF(i_t-1, 0) + e[0]; 
+    xF(i_t, 1) = xF(i_t-1, 1) + e[1]; 
     
-    // (4) Incorporate internal processing to locomotion
-    // vF(t) = (1-α)vF(t-1) + αy(t)
-    vF[0] = (1 - alpha) * vF[0] + alpha * y[0]; 
-    vF[1] = (1 - alpha) * vF[1] + alpha * y[1];
-    //vF[0] += alpha * y[0] - vF[0];
-    //vF[1] += alpha * y[1] - vF[1];
-    
-    // (5) follower locomotion
-    // xF(t) = vF(t) + xF(t-1)
-    xF(i_t, 0) = xF(i_t-1, 0) + vF[0]; 
-    xF(i_t, 1) = xF(i_t-1, 1) + vF[1]; 
   }
   return List::create(
-    Named("xF") = xF,
-    Named("xP") = xP
+    Named("xF") = xF
   );
 }
 

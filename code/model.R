@@ -21,13 +21,9 @@
   library(patchwork)
   library(viridis)
   
-  sourceCpp("code/model.cpp", rebuild = TRUE, showOutput = TRUE,
-            verbose = TRUE)
+  sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
   
   # common helper function
-  euclid_dis <- function(x0, y0, x1, y1){
-    sqrt((x0-x1)*(x0-x1) + (y0-y1)*(y0-y1))
-  }
   euclid <- function(x0, y0, x1, y1) sqrt((x0 - x1)^2 + (y0 - y1)^2)
   
 }
@@ -36,30 +32,10 @@
 {
   # λ: cue deposition rate 0 < λ < 1; 
   # 0 => no cue from leader; 1 => only current information
-  lambda_list = c( seq(0.01, 0.29, 0.01), 
-                   seq(0.3, 0.95, 0.05)); 
-  
-  p_min <- 0.01
-  p_max <- 0.99
-  p_len <- 99
-  
+  p_min <- 0.001
+  p_max <- 0.999
+  p_len <- 999
   lambda_list = seq(p_min, p_max, length = p_len); 
-  
-  # μ cue process rate 0 < μ < 1; 
-  # 0 => no cue incorporation; 1 => only use current cue
-  mu_list     = seq(p_min, p_max, length = p_len); 
-  
-  # α: locomotor update rate 0 < α < 1; 
-  # 0 => follower is independent; 1 => follower isnt affected by previous motion
-  alpha_list  = seq(p_min, p_max, length = p_len); 
-  
-  param_grid <- expand.grid(alpha  = alpha_list,
-                            lambda = lambda_list,
-                            mu     = mu_list)
-  
-  # α and μ are symmetric. I only consider when α <= μ
-  param_grid <- param_grid %>% filter(alpha <= mu)
-  
 }
 
 # Helper Functions ----
@@ -94,11 +70,11 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
       
       # param loop
       res_loop <- tandem_sim(matrix(xL, ncol = 2),
-                         as.matrix(param_grid, ncol = 3),
-                         thresh_max = as.numeric(thresh_max), 
-                         thresh_min = as.numeric(thresh_min))
+                             lambda_list,
+                             thresh_max = as.numeric(thresh_max), 
+                             thresh_min = as.numeric(thresh_min))
       
-      df_res <- data.frame( param_grid,
+      df_res <- data.frame( lambda = lambda_list,
                   tandem_prop = res_loop$tandem_prop,
                   follower_dis = res_loop$follower_dis,
                   leader_dis,
@@ -124,7 +100,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
       
       id_list <- unique(df$name)
       
-      partner_dis <- euclid_dis(df$x0, df$y0, df$x1, df$y1)
+      partner_dis <- euclid(df$x0, df$y0, df$x1, df$y1)
       
       df_sim_res <- sim_run(df, id_list, thresh_max = 2, thresh_min = 0.5)
       save(df_sim_res, file = sprintf("data_fmt/sim_res/simres_%s_%s.rda", species_focal, data_type))
@@ -137,7 +113,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     rename(name = video,
            x0 = Head_x, y0 = Head_y,
            x1 = Tip_x, y1 = Tip_y)  
-  df <- df %>% left_join(df %>%  mutate(BL = euclid_dis(x0, y0, x1, y1)) %>% 
+  df <- df %>% left_join(df %>%  mutate(BL = euclid(x0, y0, x1, y1)) %>% 
                 group_by(name) %>%
                 summarise(mean_BL = mean(BL)), by = "name") %>%
     mutate( across(c(x0, x1, y0, y1), ~ .x / mean_BL))%>%
@@ -152,7 +128,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     rename(name = video,
            x0 = Head_x, y0 = Head_y,
            x1 = Tip_x, y1 = Tip_y)  
-  df <- df %>% left_join(df %>%  mutate(BL = euclid_dis(x0, y0, x1, y1)) %>% 
+  df <- df %>% left_join(df %>%  mutate(BL = euclid(x0, y0, x1, y1)) %>% 
                            group_by(name) %>%
                            summarise(mean_BL = mean(BL)), by = "name") %>%
     mutate( across(c(x0, x1, y0, y1), ~ .x / mean_BL))%>%
@@ -241,7 +217,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     
     df_pred <- df_sim_res %>% 
       mutate(dis_ratio = follower_dis/leader_dis) %>%
-      dplyr::select(alpha, lambda, mu, dis_ratio, video, tandem_prop)
+      dplyr::select(lambda, dis_ratio, video, tandem_prop)
     
     df_anal <- df_pred %>%
       inner_join(df_emp, by = "video") %>%
@@ -251,7 +227,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
         )
     
     df_param <- df_anal %>%
-      group_by(alpha, lambda, mu) %>%
+      group_by(lambda) %>%
       summarise(
         RMSE = sqrt(mean(sq_error)),
         dis_ratio = mean(dis_ratio),
@@ -275,151 +251,126 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   save(df_param, df_best_param, file = "data_fmt/best_param.rda")
 }
 
-# species level summary
+# global parameter (for Cop for + Ret spe)
 {
   folder_path <- "data_fmt/sim_res"
   load("data_fmt/dis_comp.rda")
   list_param <- NULL
   species_list = c("Cop_for", "Ret_spe")
   
-  for (species_focal in species_list) {
-    load(sprintf("data_fmt/sim_res/simres_%s_solo.rda", species_focal))
+  # df_sim
+  {  
+    load(sprintf("data_fmt/sim_res/simres_%s_solo.rda", species_list[1]))
     df_sim <- df_sim_res
-    load(sprintf("data_fmt/sim_res/simres_%s_tandem.rda", species_focal))   
+    load(sprintf("data_fmt/sim_res/simres_%s_tandem.rda", species_list[1]))   
     df_sim <- rbind(df_sim, df_sim_res)
-    
-    df_emp1 <- df_pair %>% filter(species == species_focal) %>% 
+    load(sprintf("data_fmt/sim_res/simres_%s_solo.rda", species_list[2]))
+    df_sim <- df_sim_res
+    load(sprintf("data_fmt/sim_res/simres_%s_tandem.rda", species_list[2]))   
+    df_sim <- rbind(df_sim, df_sim_res)
+  }
+  
+  # df_emp
+  {
+    df_emp1 <- df_pair %>% filter(species == species_list[1]) %>% 
       rename(video = name) %>% 
       mutate(dis_ratio_emp = follower_dis_total/leader_dis_total,
              tandem_prop_emp = tandem_time/total_time) %>%
       dplyr::select(video, dis_ratio_emp, tandem_prop_emp)
     
-    df_emp2 <- df_solo %>% filter(species == species_focal) %>% 
+    df_emp2 <- df_solo %>% filter(species == species_list[1]) %>% 
       mutate(dis_ratio_emp = tip_dis_total/head_dis_total,
              tandem_prop_emp = 1) %>%
       dplyr::select(video, dis_ratio_emp, tandem_prop_emp)
     
     df_emp <- rbind(df_emp1, df_emp2)
     
-    df_pred <- df_sim_res %>% 
+    df_emp1 <- df_pair %>% filter(species == species_list[2]) %>% 
+      rename(video = name) %>% 
+      mutate(dis_ratio_emp = follower_dis_total/leader_dis_total,
+             tandem_prop_emp = tandem_time/total_time) %>%
+      dplyr::select(video, dis_ratio_emp, tandem_prop_emp)
+    
+    df_emp2 <- df_solo %>% filter(species == species_list[2]) %>% 
+      mutate(dis_ratio_emp = tip_dis_total/head_dis_total,
+             tandem_prop_emp = 1) %>%
+      dplyr::select(video, dis_ratio_emp, tandem_prop_emp)
+    
+    df_emp <- rbind(df_emp, rbind(df_emp1, df_emp2))
+  }
+    
+  {
+    df_pred <- df_sim %>% 
       mutate(dis_ratio = follower_dis/leader_dis) %>%
-      dplyr::select(alpha, lambda, mu, dis_ratio, video, tandem_prop)
+      dplyr::select(lambda, dis_ratio, video, tandem_prop, mean_dis)
     
     df_anal <- df_pred %>%
       inner_join(df_emp, by = "video") %>%
       mutate(
-        #sq_error = ((dis_ratio - dis_ratio_emp)^2)
         sq_error = ((dis_ratio - dis_ratio_emp)^2 + (tandem_prop - tandem_prop_emp)^2)
       )
     
     df_param <- df_anal %>%
-      group_by(alpha, lambda, mu) %>%
+      group_by(lambda) %>%
       summarise(
         RMSE = sqrt(mean(sq_error)),
         dis_ratio = mean(dis_ratio),
         tandem_prop = mean(tandem_prop),
+        mean_dis = mean(mean_dis),
         n_videos = n(), 
         .groups = "drop"
       ) %>%
       arrange(RMSE) %>%
-      #arrange(desc(tandem_prop)) %>%
-      filter(n_videos == max(n_videos)) %>%
-      slice_head(n = 100) %>%
-      mutate(
-        species = species_focal
-      )
-    
-    list_param[[length(list_param) + 1]] <- df_param
+      filter(n_videos == max(n_videos))
   }
   
-  df_param <- rbindlist(list_param)
-  df_best_param <- df_param %>% group_by(species) %>% filter(RMSE == min(RMSE))
-  save(df_param, df_best_param, file = "data_fmt/best_param_species.rda")
+  df_best_param <- df_param %>% filter(RMSE == min(RMSE))
+  save(df_param, df_best_param, file = "data_fmt/best_param_global.rda")
 }
-
 
 # sensitivity analysis ----
 {
-  if(F){
-    folder_path <- "data_fmt/sim_res"
-    file_list <- list.files(path = folder_path, pattern = "\\.rda$", full.names = TRUE)
-    
-    list_df <- NULL
-    for (file in file_list) {
-      load(file)
-      list_df[[length(list_df)+1]] <- df_sim_res
-    }
-    df_sim_all <- rbindlist(list_df)
-    
-    df_sum <- df_sim_all %>% group_by(alpha, lambda, mu) %>%
-      summarise(
-        mean_dis = mean(mean_dis),
-        dis_ratio  = mean(follower_dis/leader_dis),
-        n_videos = n(), 
-        .groups = "drop"
-        ) 
-    save(df_sum, file = "data_fmt/sim_summary.rda")
-  }
+  load("data_fmt/best_param_global.rda")
   
-  load("data_fmt/sim_summary.rda")
+  p1 <- ggplot(df_param, aes(x = lambda, y = mean_dis)) +
+    geom_line() +
+    geom_point(data = df_best_param, aes(x = lambda, y = mean_dis))+
+    theme_classic(base_size = 9) +
+    scale_x_continuous(breaks = c(0,1))+
+    scale_y_continuous(breaks = c(0:3))+
+    theme(aspect.ratio = 1)+ 
+    labs(x = "λ", y = "Mean distance")
   
-  lambda_cuts <- c(0.1, 0.3, 0.5, 0.8)
+  p2 <- ggplot(df_param, aes(x = lambda, y = dis_ratio)) +
+    geom_line() +
+    geom_point(data = df_best_param, aes(x = lambda, y = dis_ratio))+
+    scale_x_continuous(breaks = c(0,1))+
+    scale_y_continuous(breaks = c(0,1))+
+    theme_classic(base_size = 9) +
+    theme(aspect.ratio = 1)+ 
+    labs(x = "λ", y = "Distance ratio (follower / leader)")
   
-  df_plot <- df_sum %>%
-    filter(round(lambda, 2) %in% lambda_cuts) %>%
-    mutate(lambda_lab = paste0("λ = ", lambda))
+  p <- p1 + p2
   
-  aug_plot_SA <- function(plot_SA, name){
-    plot_SA <- plot_SA + geom_tile() +
-      scale_fill_gradient2(
-        low      = "steelblue",
-        mid      = "white",
-        high     = "firebrick",
-        midpoint = 1,
-        name     = name,
-        breaks = c(0, 1, 2, 3)
-      ) +
-      scale_x_continuous(breaks = seq(0, 1, 0.5), labels = c("0", "0.5", "1"))+
-      scale_y_continuous(breaks = seq(0, 1, 0.5), labels = c("0", "0.5", "1"))+
-      facet_wrap(~lambda_lab, nrow= 1) +
-      theme_classic() +
-      theme(panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank(),
-            aspect.ratio = 1) +
-      labs(x = "α", y = "μ")
-  }
+  p
   
-  p1 <- ggplot(df_plot, aes(x = alpha, y = mu, fill = mean_dis))
-  p1 <- aug_plot_SA(p1, "Mean distance")
-    
-  p2 <- ggplot(df_plot, aes(x = alpha, y = mu, fill = dis_ratio )) 
-  p2 <- aug_plot_SA(p2, "Distance ratio")
-  
-  p <- p1/p2
-  ggsave(plot = p, filename = "output/sensitivity_analysis.png", 
-         device   = "png",
-         width = 6, height = 4, dpi = 300)
-  
-  
-  # Simple eta-squared (effect size) from ANOVA
-  install.packages("effectsize")
-  library(effectsize)
-  
-  fit <- aov(mean_dis ~ alpha * lambda * mu, data = df_sum)
-  eta_squared(fit, partial = FALSE)
-  
-  fit <- aov(dis_ratio ~ alpha * lambda * mu, data = df_sum)
-  eta_squared(fit, partial = FALSE)
+  ggsave(plot = p, filename = "output/SA_lambda.pdf", 
+         device = cairo_pdf, family = "Arial",
+         width = 5, height = 3)  
 }
 
 # best parameter analysis ----
 {
   folder_path <- "data_fmt/sim_res"
+  
   file_list <- list.files(path = folder_path, pattern = "\\.rda$", full.names = TRUE)
-  load("data_fmt/best_param.rda")
+  file_list <- file_list[(file_list |> str_detect("Cop_for") | file_list |> str_detect("Ret_spe"))]
+  
+  load("data_fmt/best_param_global.rda")
+  best_lambda <- df_best_param |> pull(lambda)
   
   df_plot <- list()
+  
   for (file in file_list) {
     load(file)
     species_focal = paste(str_split_i(file, "_", 4), str_split_i(file, "_", 5), sep="_")
@@ -427,13 +378,8 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     
     df_pred <- df_sim_res %>% 
       mutate(dis_ratio = follower_dis/leader_dis) %>%
-      dplyr::select(alpha, lambda, mu, dis_ratio, video, tandem_prop)
-    
-    param <- df_best_param %>% filter(species == species_focal, type == data_type) %>% 
-      dplyr::select(alpha, lambda, mu)
-    
-    df_pred <- df_pred %>% 
-      filter(alpha == param$alpha, lambda == param$lambda, mu == param$mu) %>%
+      dplyr::select(lambda, dis_ratio, video, tandem_prop) |>
+      filter(lambda == best_lambda) %>%
       mutate(species = species_focal, type = data_type)
     
     df_plot[[length(df_plot)+1]] <- df_pred
@@ -442,7 +388,10 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   df_plot <- rbindlist(df_plot)
   
   species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
-  
+  species_labels <- c(
+    "Ret_spe"  = "R. speratus",
+    "Cop_for"  = "C. formosanus"
+  )
   ggplot(df_plot %>% filter(species %in% c("Cop_for", "Ret_spe") & type == "tandem"), 
          aes(dis_ratio)) +
     geom_histogram(
@@ -488,60 +437,28 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
          device = cairo_pdf, family = "Arial",
          width = 4, height = 2.5)
   
-  ggplot(df_plot %>% filter(!(species %in% c("Cop_for", "Ret_spe"))),
-         aes(x = dis_ratio)) +
-    geom_histogram(
-      aes(y = after_stat(ncount), fill = species),
-      binwidth = 0.01,
-      boundary = 0,
-      color = "white",
-      linewidth = 0.2,
-      alpha = 0.8
-    ) +
-    facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-    scale_fill_brewer(palette = "Set2") + 
-    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-    labs(
-      x = "Follower / Leader",
-      y = "Scaled Count"
-    ) +
-    theme_bw() +
-    theme(
-      aspect.ratio = 2/3,
-      legend.position = "none",
-      panel.grid = element_blank(),
-      strip.text = element_text(face = "italic", size = 9),
-      strip.background = element_blank()
-    )
-  ggsave("output/sim_other_pair_dis.pdf",  
-         device = cairo_pdf, family = "Arial",
-         width = 4, height = 7.5)
 }
   
 # best parameter trajectories ----
 {
   # data preparation
-  load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
-  load("data_fmt/best_param.rda")
+  load("data_fmt/best_param_global.rda")
+  best_lambda <- df_best_param |> pull(lambda)
   
-  example_plot <- function(df_L, alpha, lambda, mu, bl = 1){
+  load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
+
+  example_plot <- function(df_L, lambda, bl = 1){
     theta <- seq(0, 2*pi, length.out = 500)
     c_x <- 45/bl + 45/bl * cos(theta)
     c_y <- 45/bl + 45/bl * sin(theta)
     df_frame <- data.frame(theta, c_x, c_y )
     
-    df_list <- get_xF(as.matrix(df_L, ncol = 2),
-                   alpha = alpha, lambda = lambda, mu = mu)
+    df_list <- get_xF(as.matrix(df_L, ncol = 2), lambda = lambda)
     df_F <- data.frame(df_list$xF)
-    df_P <- data.frame(df_list$xP)
     p <- ggplot() +
       geom_path(data = df_L, aes(x = x0, y = y0), col = "#1B7837") +
-      #geom_path(data = df_P, aes(x = x0, y = y0), col = "#3d2254") +
       geom_path(data = df_F, aes(x = x0, y = y0), col = "#D8B58A") +
       geom_point(data = df_L[dim(df_L)[1],], aes(x = x0, y = y0), col = "#1B7837") +
-      #geom_point(data = df_P[dim(df_P)[1],], aes(x = x0, y = y0), col = "#3d2254") +
       geom_point(data = df_F[dim(df_F)[1],], aes(x = x0, y = y0), col = "#D8B58A") +
       geom_path(data = df_frame, aes(x = c_x, y = c_y), col = "#999999") +
       theme_classic() +
@@ -552,7 +469,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
             axis.text  = element_blank(),
             axis.ticks = element_blank()) +
       labs(x = "", y = "",
-        title = sprintf("λ:%.2f, μ:%.2f, α: %.2f", lambda, mu, alpha)
+        title = sprintf("λ:%.2f", lambda)
       ) 
     
     return(p)
@@ -566,10 +483,8 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   df_L <- df_tra %>% filter(name == video) %>% slice(r_min:r_max) %>% dplyr::select(x0, y0)
   bl <- df_ind %>% filter(name == video) %>%  dplyr::select(bodyLength0, bodyLength1) %>% 
     rowMeans() %>% as.numeric()
-  param <- df_best_param %>% filter(species == "Cop_for", type == "tandem") %>% 
-    dplyr::select(alpha, lambda, mu)
   
-  p1 <- example_plot(df_L, alpha = param$alpha, lambda = param$lambda, mu = param$mu, bl = bl)
+  p1 <- example_plot(df_L, lambda = best_lambda, bl = bl)
   
   # solo 
   
@@ -582,7 +497,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   r_max <- 1070 + shift_v
   
   bl <- df %>% filter(video == video_name) %>% 
-    mutate(BL = euclid_dis(Head_x, Head_y, Tip_x, Tip_y)) %>% 
+    mutate(BL = euclid(Head_x, Head_y, Tip_x, Tip_y)) %>% 
     summarise(mean_BL = mean(BL)) %>% as.numeric()
   
   df_L <- df %>% dplyr::filter(frame %% 6 == 0 & video == video_name) %>% 
@@ -590,10 +505,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     dplyr::select(x0 = Head_x, y0 = Head_y) %>% 
     slice(r_min:r_max)
   
-  param <- df_best_param %>% filter(species == "Cop_for", type == "solo") %>% 
-    dplyr::select(alpha, lambda, mu)
-  
-  p2 <- example_plot(df_L/bl, alpha = param$alpha, lambda = param$lambda, mu = param$mu, bl = bl)
+  p2 <- example_plot(df_L/bl, lambda = best_lambda, bl = bl)
   
   p <- p1+p2
   ggsave(plot = p, filename = "output/sim_traj.pdf", 
