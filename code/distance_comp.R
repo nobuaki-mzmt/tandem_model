@@ -154,13 +154,15 @@
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Cop_for", "Mizumoto_SciAd_2019")
       
       load("data_raw/ant-termite/reticulitermes.RData")
-      df <- df|>
+      df <- df %>%
         mutate(
-          FollowerX = ifelse(ID == "168-170518-1", LeaderX, FollowerX),
-          FollowerY = ifelse(ID == "168-170518-1", LeaderY, FollowerY),
-          LeaderX = ifelse(ID == "168-170518-1", FollowerX, LeaderX),
-          LeaderY = ifelse(ID == "168-170518-1", FollowerY, LeaderY)
-        )
+          old_fX = FollowerX,
+          old_fY = FollowerY,
+          FollowerX = if_else(ID == "168-170518-1", LeaderX, FollowerX),
+          FollowerY = if_else(ID == "168-170518-1", LeaderY, FollowerY),
+          LeaderX   = if_else(ID == "168-170518-1", old_fX,  LeaderX),
+          LeaderY   = if_else(ID == "168-170518-1", old_fY,  LeaderY)
+        ) %>% dplyr::select(-old_fX, -old_fY)
       
       df_sum_list[[length(df_sum_list) + 1]] <- run_dataset(df, "Ret_spe", "Mizumoto_SciAd_2019")
       

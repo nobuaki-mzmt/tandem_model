@@ -7,7 +7,7 @@
 #         Model fitting - Feed empirical leader trajectory and compare model prediction with empirical follower trajectory to find the best parameters for each species. Best parameters are determined by two steps. First, the distance between leader and follower needs to be within 80% quantile of empirical data distribution to be considered as doing tandem runs. The model output with 0% of tandem run was removed. Then, we measured the proportion of time of tandem running and the movement distance of model followers. Both these are compared with empirical data (using RMSE).
 # ============================================================
 
-# Dependencies ----
+# Dependencies ----PO
 {
   library(arrow)
   library(data.table)
@@ -335,7 +335,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   p1 <- ggplot(df_param, aes(x = lambda, y = mean_dis)) +
     geom_line() +
     geom_point(data = df_best_param, aes(x = lambda, y = mean_dis))+
-    theme_classic(base_size = 9) +
+    theme_classic(base_size = 10) +
     scale_x_continuous(breaks = c(0,1))+
     scale_y_continuous(breaks = c(0:3))+
     theme(aspect.ratio = 1)+ 
@@ -346,7 +346,7 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
     geom_point(data = df_best_param, aes(x = lambda, y = dis_ratio))+
     scale_x_continuous(breaks = c(0,1))+
     scale_y_continuous(breaks = c(0,1))+
-    theme_classic(base_size = 9) +
+    theme_classic(base_size = 10) +
     theme(aspect.ratio = 1)+ 
     labs(x = "λ", y = "Distance ratio (follower / leader)")
   
@@ -356,88 +356,10 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   
   ggsave(plot = p, filename = "output/SA_lambda.pdf", 
          device = cairo_pdf, family = "Arial",
-         width = 5, height = 3)  
+         width = 4, height = 2)  
 }
 
-# best parameter analysis ----
-{
-  folder_path <- "data_fmt/sim_res"
-  
-  file_list <- list.files(path = folder_path, pattern = "\\.rda$", full.names = TRUE)
-  file_list <- file_list[(file_list |> str_detect("Cop_for") | file_list |> str_detect("Ret_spe"))]
-  
-  load("data_fmt/best_param_global.rda")
-  best_lambda <- df_best_param |> pull(lambda)
-  
-  df_plot <- list()
-  
-  for (file in file_list) {
-    load(file)
-    species_focal = paste(str_split_i(file, "_", 4), str_split_i(file, "_", 5), sep="_")
-    data_type     = str_remove(str_split_i(file, "_", 6), ".rda")
-    
-    df_pred <- df_sim_res %>% 
-      mutate(dis_ratio = follower_dis/leader_dis) %>%
-      dplyr::select(lambda, dis_ratio, video, tandem_prop) |>
-      filter(lambda == best_lambda) %>%
-      mutate(species = species_focal, type = data_type)
-    
-    df_plot[[length(df_plot)+1]] <- df_pred
-  }
-  
-  df_plot <- rbindlist(df_plot)
-  
-  species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
-  species_labels <- c(
-    "Ret_spe"  = "R. speratus",
-    "Cop_for"  = "C. formosanus"
-  )
-  ggplot(df_plot %>% filter(species %in% c("Cop_for", "Ret_spe") & type == "tandem"), 
-         aes(dis_ratio)) +
-    geom_histogram(
-      aes(y = after_stat(ncount), fill = species), 
-      binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
-    facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-    scale_fill_manual(values = species_color) +
-    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-    labs(x = "Follower / Leader",
-         y = "Scaled count") +#, title = "within 2 body length") +
-    theme_bw(base_size = 7) +
-    theme(aspect.ratio = 2/3,
-          legend.position = "none",
-          panel.grid = element_blank(),
-          strip.text = element_text(face = "italic", size = 8),
-          strip.background = element_blank())  
-  ggsave("output/sim_main_tandem_dis.pdf",  
-         device = cairo_pdf, family = "Arial",
-         width = 4, height = 2.5)
-  
-  ggplot(df_plot %>% filter(species %in% c("Cop_for", "Ret_spe") & type == "solo"), 
-         aes(dis_ratio)) +
-    geom_histogram(
-      aes(y = after_stat(ncount), fill = species), 
-      binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
-    facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-    scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-    scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-    scale_fill_manual(values = species_color) +
-    geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-    labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
-    theme_bw(base_size = 7) +
-    theme(
-      aspect.ratio = 2/3, 
-      legend.position = "none",
-      panel.grid = element_blank(),
-      strip.text = element_text(face = "italic", size = 8),
-      strip.background = element_blank()
-    )
-  ggsave("output/sim_main_solo_dis.pdf",  
-         device = cairo_pdf, family = "Arial",
-         width = 4, height = 2.5)
-  
-}
+
   
 # best parameter trajectories ----
 {
@@ -483,8 +405,19 @@ sim_run <- function(df, id_list, thresh_max, thresh_min){
   df_L <- df_tra %>% filter(name == video) %>% slice(r_min:r_max) %>% dplyr::select(x0, y0)
   bl <- df_ind %>% filter(name == video) %>%  dplyr::select(bodyLength0, bodyLength1) %>% 
     rowMeans() %>% as.numeric()
+
+  p1 <- example_plot(df_L, lambda = 0.1, bl = bl)
+  p2 <- example_plot(df_L, lambda = 0.3, bl = bl)
+  p3 <- example_plot(df_L, lambda = 0.5, bl = bl)
+   p <- p1 + p2 + p3
   
+   ggsave(plot = p, filename = "output/sim_traj_lambad.pdf", 
+          device = cairo_pdf, family = "Arial",
+          width = 6, height = 2)
+    
   p1 <- example_plot(df_L, lambda = best_lambda, bl = bl)
+  
+  
   
   # solo 
   

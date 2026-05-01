@@ -222,14 +222,6 @@ List run_vicsek_cpp(NumericMatrix df_L,
     sum_distance_FL += dis;
     
     // angular mean direction
-    double lv_norm = sqrt(lv_x * lv_x + lv_y * lv_y);
-    double fv_norm = sqrt(fv_x * fv_x + fv_y * fv_y);
-    
-    double locom_x = 0.0;
-    double locom_y = 0.0;
-    
-    double lv_u_x = 0.0, lv_u_y = 0.0;
-    double fv_u_x = 0.0, fv_u_y = 0.0;
     
     double vx = (1.0 - f_weight) * lv_x + f_weight * fv_x;
     double vy = (1.0 - f_weight) * lv_y + f_weight * fv_y;
