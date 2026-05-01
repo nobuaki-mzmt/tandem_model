@@ -7,16 +7,7 @@
 
 # Prep ----
 {
-  library(arrow)
-  library(dplyr)
-  library(purrr)
-  library(stringr)
-  
-  library(car)
-  library(lme4)
-  
-  library(ggplot2)
-  
+  source("code/source.r")
   tandem_thresh <- 2 # two body length
 }
 
@@ -358,23 +349,23 @@
     df_tandem_ind <-  list()
     
     df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Cop_for_df.feather")
-    df_temp <- df %>% select(
+    df_temp <- df %>% dplyr::select(
       frame, Head_x = fHead_x, Head_y = fHead_y, Tip_x = fTip_x, Tip_y = fTip_y, video
     )
     df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Cop_for") %>% mutate(role = "leader")
     
-    df_temp <- df %>% select(
+    df_temp <- df %>% dplyr::select(
       frame, Head_x = mHead_x, Head_y = mHead_y, Tip_x = mTip_x, Tip_y = mTip_y, video
     )
     df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Cop_for") %>% mutate(role = "follower")
     
     df <- arrow::read_feather("data_raw/Mizumoto-Reiter-2025/pos_Ret_spe_df.feather")
-    df_temp <- df %>% select(
+    df_temp <- df %>% dplyr::select(
       frame, Head_x = fHead_x, Head_y = fHead_y, Tip_x = fTip_x, Tip_y = fTip_y, video
     )
     df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Ret_spe") %>% mutate(role = "leader")
     
-    df_temp <- df %>% select(
+    df_temp <- df %>% dplyr::select(
       frame, Head_x = mHead_x, Head_y = mHead_y, Tip_x = mTip_x, Tip_y = mTip_y, video
     )
     df_tandem_ind[[length(df_tandem_ind) + 1]] <- create_df_solo(df_temp, "Ret_spe") %>% mutate(role = "follower")
@@ -395,15 +386,6 @@
   
   # tandem duration
   {
-    species_level <- c("Ret_spe", "Cop_for", "Cop_ges", "Dia_sp", "Tem_rug")
-    
-    species_labels <- c(
-      "Ret_spe"  = "R. speratus",
-      "Cop_for"  = "C. formosanus",
-      "Cop_ges"  = "C. gestroi",
-      "Dia_sp"   = "D. indicum",
-      "Tem_rug"  = "T. rugatulus"
-    )
     df_pair$species <- factor(df_pair$species, levels = species_level)
     df_solo$species <- factor(df_solo$species, levels = species_level)
     
@@ -432,7 +414,6 @@
   
   # tandem main distance comp
   {
-    species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
     
     df_pair <- df_pair %>% filter(species %in% c("Cop_for", "Ret_spe"))  |>
       filter(tandem_prop > 0.75)
@@ -530,11 +511,11 @@
     df_stat <- rbind(
       df_pair |> 
         mutate(type = "tandem") |>
-        select(species, type, dis_ratio, study), 
+        dplyr::select(species, type, dis_ratio, study), 
       df_solo|> 
         mutate(type = "solo",
                study = "Mizumoto_2025_JRSI") |>
-        select(species, type, dis_ratio, study)
+        dplyr::select(species, type, dis_ratio, study)
     )
     
     # t_test
@@ -542,21 +523,23 @@
       results <- df_stat %>%
         group_by(species, type) %>%
         summarize(
-          test = list(t.test(dis_ratio, alternative = "less", mu = 1)), .groups = "drop"
+          test = list(t.test(dis_ratio, alternative = "less", mu = 1)), 
+          normal = list(shapiro.test(dis_ratio)),.groups = "drop"
         ) %>%
         mutate(
-          formatted = pmap_chr(list(as.character(species), as.character(type), test), 
-                               function(sp, ty, r) {
+          formatted = pmap_chr(list(as.character(species), as.character(type), test, normal), 
+                               function(sp, ty, r, normal) {
                                  sp_name <- species_names[[sp]]
-                                 sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
+                                 sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f; normality P = %.3f\r\n", 
                                          tools::toTitleCase(ty), 
                                          sp_name, 
                                          r$parameter, 
                                          r$statistic, 
-                                         r$p.value)})
+                                         r$p.value,
+                                         normal$p.value)})
         )
       
-      full_text_ttest <- c("## Distance comparison",
+      full_text_ttest <- c("## Distance compsarison",
                            "### One-sample t-test",
                            "one-sample t-test to test if the distance ratio is smaller than 1\r\n", 
                            results |> pull(formatted))

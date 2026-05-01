@@ -7,28 +7,18 @@
 
 # prep ----
 {
-  library(data.table)
-  library(tidyr)
-  library(tidyverse)
-  library(purrr)
-  library(dplyr)
-  library(broom)
-  
-  library(RTransferEntropy)
-  library(lme4)
-  library(car)
-  library(multcomp)
-  
-  library(ggplot2)
-  library(ggridges)
-  
-  euclid <- function(x0, y0, x1, y1) sqrt((x0 - x1)^2 + (y0 - y1)^2)
-  wrap_angle <- function(x) {((x + pi) %% (2 * pi)) - pi}
+  source("code/source.R")
 }
 
 # data prep ----
 {
   load("data_fmt/dis_comp.rda")
+  
+  df_pair |> dplyr::select(study, species) |> table()
+  df_solo |> dplyr::select(species) |> table()
+  
+  df_pair |> group_by(study) |> summarise(mean(total_time))
+  
   # trajectory read
   {
     df_tra_list <- list()
@@ -176,213 +166,6 @@
     
     df_tandem <- df_tandem |>
       filter(pair_event %in% valid_events)
-    
-  }
-  
-  # straightness index
-  {
-    k <- 5
-    df_tra <- df_tra |>
-      group_by(name) |> 
-      mutate(
-        ante_net_disp = euclid(lag(x0, k), lag(y0, k), lead(x0, k), lead(y0, k)),
-        ante_gross_disp = slide_dbl(ante_step, ~ sum(.x),.before = k-1,.after = k),
-        ante_path_straightness = ante_net_disp / ante_gross_disp,
-        post_net_disp = euclid(lag(x1, k), lag(y1, k), lead(x1, k), lead(y1, k)),
-        post_gross_disp = slide_dbl(post_step, ~ sum(.x),.before = k-1,.after = k),
-        post_path_straightness = post_net_disp / post_gross_disp
-      ) |> 
-      ungroup()
-  }
-  
-}
-
-# other index than distance
-{
-  # straightness
-  {
-    df <- df_tra |> filter(partner_dis < 2) |> 
-      group_by(name, species, type, group, study) |> 
-      summarise(ante_path_straightness = mean(ante_path_straightness, na.rm = T),
-                post_path_straightness = mean(post_path_straightness, na.rm = T),
-                PSI_diff = ante_path_straightness/post_path_straightness
-    ) |> ungroup()
-    
-    species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
-    
-    all_labels <- c(
-      species_labels,
-      "tandem" = "Leader / Follower",
-      "solo" = "Anterior / Posterior"
-    )
-    
-    df <- df |> mutate(type = factor(type, levels = c("tandem", "solo")))
-    ggplot(df, aes(x = PSI_diff)) +
-      geom_histogram(aes(y = after_stat(ncount), fill = species), 
-                     binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
-      facet_grid(species~type, labeller = as_labeller(all_labels), switch = "both") +
-      scale_x_continuous(breaks = seq(0.8, 1.2, 0.1)) +
-      coord_cartesian(xlim = c(0.9, 1.1))+
-      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-      scale_fill_manual(values = species_color) +
-      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-      labs(x = "",
-           y = "Scaled count") +#, title = "within 2 body length") +
-      theme_bw(base_size = 7) +
-      theme(aspect.ratio = 2/3,
-            legend.position = "none",
-            panel.grid = element_blank(),
-            strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
-            strip.text.x.bottom = element_text(face = "plain", size = 8),
-            strip.placement = "outside",
-            strip.background = element_blank()) 
-    ggsave("output/main_straightness_index.pdf",  
-           device = cairo_pdf, family = "Arial",
-           width = 3.5, height = 3.5)
-    ggsave("output/main_straightness_index.png",  
-           width = 3.5, height = 3.5)
-    
-    # stat
-    {
-      species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
-      
-      results <- df %>%
-        group_by(species, type) %>%
-        summarize(
-          test = list(t.test(PSI_diff, alternative = "less", mu = 1)),
-          .groups = "drop"
-        ) %>%
-        mutate(
-          formatted = pmap_chr(list(as.character(species), as.character(type), test), 
-                               function(sp, ty, r) {
-            sp_name <- species_names[[sp]]
-            
-            sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
-                    tools::toTitleCase(ty), 
-                    sp_name, 
-                    r$parameter, 
-                    r$statistic, 
-                    r$p.value)
-          })
-        )
-      
-      full_text <- c("## Straightness comparison",
-                     "### One-sample t-test",
-                     "one-sample t-test to test if the straightness ratio is smaller than 1\r\n", 
-        results |> pull(formatted))
-      
-      
-      # comp between species / type
-      r <- lmer(PSI_diff ~ species * type + (1|study), data = df)
-      r1 <- summary(r)
-      r2 <- Anova(r)
-      
-      stats_text <- sprintf("LMM, %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
-                            c("species", "type", "interaction"),
-                            r2$Df[1:3], 
-                            r2$Chisq[1:3], 
-                            r2$`Pr(>Chisq)`[1:3])
-      
-      full_text <- c(full_text, 
-                     "### LMM type II ANOVA comp between species / type\r\n", 
-                     paste(deparse(formula(r)), "\r\n", collapse = ""),
-                           stats_text)
-      
-      output_file <- "output/straightness_stat.md"
-      writeLines(full_text, output_file)
-    }
-      
-    
-  }
-  
-  # turning angle
-  {
-    # data
-    df <- df_pause |> mutate(
-      ante_direction_change = ifelse(
-        ante_pause, NA_real_, (wrap_angle(ante_direction_change))),
-      post_direction_change = ifelse(
-        post_pause, NA_real_, (wrap_angle(post_direction_change)))
-    )|> filter(partner_dis < 2) |> 
-      group_by(name, species, type, group, study) |> summarise(
-        ante_direction_change = sd(ante_direction_change, na.rm = T),
-        post_direction_change = sd(post_direction_change, na.rm = T),
-        mean_angle_diff = ante_direction_change/post_direction_change
-      )
-    
-    # plot
-    ggplot(df, aes(x = mean_angle_diff)) +
-      geom_histogram(aes(y = after_stat(ncount), fill = species), 
-                     binwidth = 0.02, boundary = 0, color = "white", linewidth = 0.2) +
-      facet_grid(species~type, labeller = as_labeller(all_labels), switch = "both") +
-      scale_x_continuous(breaks = seq(0.5, 1.5, 0.5)) +
-      coord_cartesian(xlim = c(0.5, 1.5))+
-      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-      scale_fill_manual(values = species_color) +
-      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-      labs(x = "", y = "Scaled count") +
-      theme_bw(base_size = 7) +
-      theme(aspect.ratio = 2/3,
-            legend.position = "none",
-            panel.grid = element_blank(),
-            strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
-            strip.text.x.bottom = element_text(face = "plain", size = 8),
-            strip.placement = "outside",
-            strip.background = element_blank()) 
-    ggsave("output/main_turn_angle.pdf",  
-           device = cairo_pdf, family = "Arial",
-           width = 3.5, height = 3.5)
-    ggsave("output/main_turn_angle.png",  
-           width = 3.5, height = 3.5)
-    
-    # stat
-    {
-      species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
-      
-      results <- df %>%
-        group_by(species, type) %>%
-        summarize(
-          test = list(t.test(mean_angle_diff, alternative = "greater", mu = 1)),
-          .groups = "drop"
-        ) %>%
-        mutate(
-          formatted = pmap_chr(list(as.character(species), as.character(type), test), 
-                               function(sp, ty, r) {
-                                 sp_name <- species_names[[sp]]
-                                 
-                                 sprintf("%s, _%s_: _t_<sub>%d</sub> = %.2f, _P_ = %.3f\r\n", 
-                                         tools::toTitleCase(ty), 
-                                         sp_name, 
-                                         r$parameter, 
-                                         r$statistic, 
-                                         r$p.value)
-                               })
-        )
-      
-      full_text <- c("## turning angle SD comparison",
-                     "### One-sample t-test",
-                     "one-sample t-test to test if the straightness ratio is smaller than 1\r\n", 
-                     results |> pull(formatted))
-      
-      # comp between species / type
-      r <- lmer(mean_angle_diff ~ species * type + (1|study), data = df)
-      r1 <- summary(r)
-      r2 <- Anova(r)
-      
-      stats_text <- sprintf("LMM, %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
-                            c("species", "type", "interaction"),
-                            r2$Df[1:3], 
-                            r2$Chisq[1:3], 
-                            r2$`Pr(>Chisq)`[1:3])
-      
-      full_text <- c(full_text, 
-                     "### LMM type II ANOVA comp between species / type\r\n", 
-                     paste(deparse(formula(r)), "\r\n", collapse = ""),
-                     stats_text)
-      
-      output_file <- "output/turning_stat.md"
-      writeLines(full_text, output_file)
-    }
     
   }
 }
@@ -574,7 +357,8 @@
   # stat
   ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
   {
-    df_stat <- df_pause |> filter(partner_dis < 2) |> dplyr::select(species,study, type, name, ante_pause, post_pause, state)
+    df_stat <- df_pause |> filter(partner_dis < 2) |> 
+      dplyr::select(species,study, type, name, ante_pause, post_pause, state)
     df_stat
     
     calc_asym <- function(df) {
@@ -584,7 +368,7 @@
           FT = sum(!ante_pause & post_pause),
           .by = c(species, type)
         ) %>%
-        mutate(asym = log((FT + 0.5) / (TF + 0.5)))
+        mutate(asym = log((FT) / (TF)))
     }
     obs <- df_stat |> calc_asym()
     

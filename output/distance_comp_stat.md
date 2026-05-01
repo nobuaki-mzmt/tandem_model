@@ -1,14 +1,14 @@
-## Distance comparison
+## Distance compsarison
 ### One-sample t-test
 one-sample t-test to test if the distance ratio is smaller than 1
 
-Solo, _R. speratus_: _t_<sub>39</sub> = -10.32, _P_ = 0.000
+Solo, _R. speratus_: _t_<sub>39</sub> = -10.32, _P_ = 0.000; normality P = 0.021
 
-Tandem, _R. speratus_: _t_<sub>36</sub> = -8.33, _P_ = 0.000
+Tandem, _R. speratus_: _t_<sub>36</sub> = -8.33, _P_ = 0.000; normality P = 0.002
 
-Solo, _C. formosanus_: _t_<sub>19</sub> = -22.35, _P_ = 0.000
+Solo, _C. formosanus_: _t_<sub>19</sub> = -22.35, _P_ = 0.000; normality P = 0.991
 
-Tandem, _C. formosanus_: _t_<sub>33</sub> = -7.22, _P_ = 0.000
+Tandem, _C. formosanus_: _t_<sub>33</sub> = -7.22, _P_ = 0.000; normality P = 0.134
 
 ### LMM type II ANOVA comp between species / type
 
