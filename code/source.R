@@ -1,5 +1,6 @@
+# packages
+# data handle
 library(arrow)
-
 library(data.table)
 library(tidyr)
 library(tidyverse)
@@ -9,14 +10,25 @@ library(broom)
 library(stringr)
 library(slider)
 
+# stat
 library(RTransferEntropy)
 library(lme4)
 library(car)
 library(multcomp)
+library(MASS)
 
+# plot
 library(ggplot2)
 library(ggridges)
+library(patchwork)
+library(viridis)
 
+# sim
+library(pbapply)
+library(progressr)
+library(Rcpp)
+
+# helper function
 euclid <- function(x0, y0, x1, y1) sqrt((x0 - x1)^2 + (y0 - y1)^2)
 wrap_angle <- function(x) {((x + pi) %% (2 * pi)) - pi}
 
@@ -31,3 +43,38 @@ species_labels <- c(
 )
 
 species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
+
+species_labels <- c(
+  "Ret_spe"  = "R. speratus",
+  "Cop_for"  = "C. formosanus"
+)
+
+# freq use data
+# data preparation
+data_prep <- function(){
+  list_df <- NULL
+  {
+    load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
+    list_df[[1]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem", focal_species = "Cop_for")
+    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
+    list_df[[2]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem", focal_species = "Cop_for")
+    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
+    list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "CF")), df_ind) |>
+      mutate(type = "tandem", focal_species = "Cop_for")
+    load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda")
+    list_df[[4]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo", focal_species = "Cop_for")
+    
+    load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Ret_spe.rda")
+    list_df[[5]] <- scale_BL(df_tra, df_ind)|> mutate(type = "tandem", focal_species = "Ret_spe")
+    
+    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
+    list_df[[6]] <- scale_BL(df_tra, df_ind)|> mutate(type = "tandem", focal_species = "Ret_spe")
+    
+    load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Ret_spe.rda")
+    list_df[[7]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo", focal_species = "Ret_spe")
+    
+  }
+  df <- rbindlist(list_df)
+  df <- df |> mutate(tandem = euclid(x0, y0, x1, y1) < 2)
+  return(df)
+}

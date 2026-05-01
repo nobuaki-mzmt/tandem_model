@@ -1,0 +1,284 @@
+# ============================================================
+# model_fit.R
+# Input:  data_fmt/stan_traj/
+# Output: data_fmt/sim_model_fit.rda/
+#
+# Notes:  Main calculation will be performed by model_simple.cpp       
+# ============================================================
+
+# Dependencies ----
+{
+  source("code/source.R")
+  
+  sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+}
+
+# Helper Functions ----
+scale_BL <- function(df_tra, df_ind){
+  df_ind_scaled <- df_ind %>% mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
+    dplyr::select(name, meanBL)
+  
+  df_tra %>% left_join(df_ind_scaled, by = "name") %>%
+    mutate( across(c(x0, x1, y0, y1), ~ .x / meanBL)) %>%
+    dplyr::select(name, time, x0, y0, x1, y1)
+}
+
+# Model fitting ----
+# fit to obtain λ for each trajectory
+# fitting is evaluated by trajectory similarity in RMSE
+
+# data preparation
+df <- data_prep()
+
+# model fitting
+if(F){
+  process_name <- function(current_name, df, lambda) {
+    df_L <- df |> filter(name == current_name)
+    L_coords <- as.matrix(df_L %>% dplyr::select(x0, y0))
+    df_list <- get_xF(L_coords, lambda = lambda)
+    
+    df_xF <- as.data.frame(df_list$xF)
+    colnames(df_xF) <- c("x0_mod", "y0_mod") 
+    
+    df_error <- df_xF %>%
+      bind_cols(df_L %>% dplyr::select(x1, y1, tandem, focal_species)) %>%
+      filter(tandem) %>%
+      mutate(
+        xse = (x0_mod - x1)^2,
+        yse = (y0_mod - y1)^2
+      ) %>%
+      summarise(
+        RMSE = sqrt(mean(xse + yse, na.rm = TRUE))
+      ) %>%
+      mutate(
+        ave_dis = df_list$ave_dis,
+        follower_dis = df_list$follower_dis
+      )
+    
+    return(df_error)
+    
+  }
+  
+  name_list <- unique(df$name)
+  lambda_list <- seq(0, 1, by = 0.01)
+  
+  grid <- expand_grid(lambda = lambda_list, name = name_list)
+  
+  results_list <- pbmapply(
+    process_name, 
+    current_name = grid$name, 
+    lambda = grid$lambda, 
+    MoreArgs = list(df = df), 
+    SIMPLIFY = FALSE
+  )
+  
+  df_res <- grid %>%
+    bind_cols(bind_rows(results_list))
+  
+  df_ref <- df |> group_by(name, type, focal_species) |>
+    mutate(leader_step = euclid(x0, y0, lag(x0), lag(y0))) |>
+    summarise(
+      leader_dis = sum(leader_step, na.rm = T)
+    )
+    
+  df_res <- df_res |> left_join(df_ref, by = "name")
+  df_res <- df_res |> mutate(dis_ratio = follower_dis / leader_dis)
+  
+  save(df_res, file = "data_fmt/sim_model_fit.rda")
+}
+
+# compare best λ ----
+{
+  load("data_fmt/sim_model_fit.rda")
+  
+  df_best <- df_res |> group_by(name, type, focal_species) |>
+    summarise(best_lambda = lambda[which(RMSE == min(RMSE))]) 
+  
+  # plot  
+  ggplot(df_best, aes(x = type, y = best_lambda)) + 
+    geom_boxplot(outlier.shape = NA, width = 0.3, color = "gray40", fill = "gray95") +
+    geom_jitter(width = 0.05, alpha = 0.4, color = "steelblue") + 
+    stat_summary(fun = "mean", geom = "point", color = "#D55E00", size = 3) + 
+    scale_y_continuous(limits = c(0, 0.6), breaks = c(0,0.3,0.6), labels  = c(0,0.3,0.6)) + 
+    labs(x = "", y = "best λ") +
+    theme_classic(base_size =  12) +
+    theme(aspect.ratio = 1, axis.ticks.x = element_blank())+
+    facet_wrap(~focal_species)
+  ggsave(filename = sprintf("output/modelfit_best_lambda.pdf"), 
+         device = cairo_pdf, family = "Arial",
+         width = 6, height = 3)
+  
+  # stat
+  r1 <- t.test(best_lambda ~ type, data = df_best |> filter(focal_species == "Cop_for"))
+  r1 <- tidy(r1) %>%
+    mutate(focal_species = "Cop_for", p.value = round(p.value, 4)) %>%
+    dplyr::select(focal_species, statistic, df = parameter, p.value, estimate, method)
+  
+  r2 <- t.test(best_lambda ~ type, data = df_best |> filter(focal_species == "Ret_spe"))
+  r2 <- tidy(r2) %>%
+    mutate(focal_species = "Ret_spe", p.value = round(p.value, 4)) %>%
+    dplyr::select(focal_species, statistic, df = parameter, p.value, estimate, method)
+  
+  df_ttst <- rbind(r1, r2)
+  write.csv(df_ttst, file = "output/modelfit_best_lambda_ttest.csv")
+  
+  #
+  df_best_summary <- df_best |> 
+    group_by(focal_species, type) |> 
+    summarise(
+      n = n(),
+      mean = mean(best_lambda),
+      sd = sd(best_lambda),
+      se = sd / sqrt(n),
+      ci_lower = mean - (1.96 * se),
+      ci_upper = mean + (1.96 * se),
+      .groups = "drop"
+    ) |>
+    mutate(across(where(is.numeric), \(x) round(x, 4)))
+  
+  df_global <- df_best |>  ungroup() |> 
+    summarise(
+      focal_species = "Global",
+      type = "All",
+      n = n(),
+      mean = mean(best_lambda),
+      sd = sd(best_lambda),
+      se = sd / sqrt(n),
+      ci_lower = mean - (1.96 * se),
+      ci_upper = mean + (1.96 * se),
+      .groups = "drop"
+    )
+  
+  df_combined_summary <- bind_rows(df_best_summary, df_global) |>
+    mutate(across(where(is.numeric), \(x) round(x, 4))) |>
+    dplyr::select(focal_species, type, n, mean, sd, se, ci_lower, ci_upper)
+  
+  write.csv(df_combined_summary, file = "output/modelfit_best_lambda_summary.csv")
+  
+}
+
+# SA lambda ----
+{
+  global_lambda <- 0.379
+  load("data_fmt/sim_model_fit.rda")
+  
+  plot_aug <- list(
+    theme_classic(base_size = 10),
+    geom_vline(xintercept = global_lambda, linetype = 2, alpha = 0.75, col = "gray20"),
+    scale_x_continuous(breaks = c(0, global_lambda, 1), labels = c("0", as.character(global_lambda), "1")),
+    theme(aspect.ratio = 1)
+  )
+  
+  p1 <- ggplot(df_res, aes(x = lambda, y = dis_ratio)) +
+    stat_summary(geom = "ribbon", fun.data = mean_cl_normal, 
+                 alpha = 0.2, fill = "gray20" ) +
+    stat_summary(geom = "line", fun = mean,
+                 linewidth = 0.5, color = "gray20") +
+    scale_y_continuous(breaks = c(0:1)) +
+    labs( x = "λ", y = "Distance Ratio (Mean ± 95CI)" ) +
+    plot_aug
+  
+  p2 <- ggplot(df_res, aes(x = lambda, y = ave_dis)) +
+    stat_summary(geom = "ribbon", fun.data = mean_cl_normal, 
+                 alpha = 0.2, fill = "gray20" ) +
+    stat_summary(geom = "line", fun = mean,
+                 linewidth = 0.5, color = "gray20") +
+    scale_y_continuous(breaks = c(0:3)) +
+    coord_cartesian(ylim = c(0,3.25)) +
+    labs( x = "λ", y = "Mean Distance (BL, Mean ± 95CI)" ) +
+    plot_aug
+  
+  p <- p1 + p2
+  
+  p
+  
+  ggsave(plot = p, filename = "output/modelfit_SA_lambda.pdf", 
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 2)  
+}
+
+# best parameter trajectories ----
+{
+  # data preparation
+  load("data_fmt/best_param_global.rda")
+  best_lambda <- df_best_param |> pull(lambda)
+  
+  load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
+
+  example_plot <- function(df_L, lambda, bl = 1){
+    theta <- seq(0, 2*pi, length.out = 500)
+    c_x <- 45/bl + 45/bl * cos(theta)
+    c_y <- 45/bl + 45/bl * sin(theta)
+    df_frame <- data.frame(theta, c_x, c_y )
+    
+    df_list <- get_xF(as.matrix(df_L, ncol = 2), lambda = lambda)
+    df_F <- data.frame(df_list$xF)
+    p <- ggplot() +
+      geom_path(data = df_L, aes(x = x0, y = y0), col = "#1B7837") +
+      geom_path(data = df_F, aes(x = x0, y = y0), col = "#D8B58A") +
+      geom_point(data = df_L[dim(df_L)[1],], aes(x = x0, y = y0), col = "#1B7837") +
+      geom_point(data = df_F[dim(df_F)[1],], aes(x = x0, y = y0), col = "#D8B58A") +
+      geom_path(data = df_frame, aes(x = c_x, y = c_y), col = "#999999") +
+      theme_classic() +
+      coord_fixed() +
+      scale_y_reverse() +
+      scale_x_continuous(position = "top") +
+      theme(aspect.ratio = 1,
+            axis.text  = element_blank(),
+            axis.ticks = element_blank()) +
+      labs(x = "", y = "",
+        title = sprintf("λ:%.2f", lambda)
+      ) 
+    
+    return(p)
+  }
+  
+  # pair 
+  r_min <- 1990
+  r_max <- 2044
+  video <- "Cop_for_FM_220522_01"
+  df_tra <- scale_BL(df_tra, df_ind)
+  df_L <- df_tra %>% filter(name == video) %>% slice(r_min:r_max) %>% dplyr::select(x0, y0)
+  bl <- df_ind %>% filter(name == video) %>%  dplyr::select(bodyLength0, bodyLength1) %>% 
+    rowMeans() %>% as.numeric()
+
+  p1 <- example_plot(df_L, lambda = 0.1, bl = bl)
+  p2 <- example_plot(df_L, lambda = 0.3, bl = bl)
+  p3 <- example_plot(df_L, lambda = 0.5, bl = bl)
+   p <- p1 + p2 + p3
+  
+   ggsave(plot = p, filename = "output/sim_traj_lambad.pdf", 
+          device = cairo_pdf, family = "Arial",
+          width = 6, height = 2)
+    
+  p1 <- example_plot(df_L, lambda = best_lambda, bl = bl)
+  
+  
+  
+  # solo 
+  
+  df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
+  
+  video_name <- "Cop_for_F_220522_01"
+  shift_v <- 2010  
+  shift_v <- 3010  
+  r_min <- 1020 + shift_v
+  r_max <- 1070 + shift_v
+  
+  bl <- df %>% filter(video == video_name) %>% 
+    mutate(BL = euclid(Head_x, Head_y, Tip_x, Tip_y)) %>% 
+    summarise(mean_BL = mean(BL)) %>% as.numeric()
+  
+  df_L <- df %>% dplyr::filter(frame %% 6 == 0 & video == video_name) %>% 
+    mutate(time = frame/30) %>%
+    dplyr::select(x0 = Head_x, y0 = Head_y) %>% 
+    slice(r_min:r_max)
+  
+  p2 <- example_plot(df_L/bl, lambda = best_lambda, bl = bl)
+  
+  p <- p1+p2
+  ggsave(plot = p, filename = "output/sim_traj.pdf", 
+         device = cairo_pdf, family = "Arial",
+         width = 5, height = 3)
+  
+}

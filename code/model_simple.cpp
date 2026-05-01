@@ -98,7 +98,7 @@ List get_xF(NumericMatrix xL, double lambda) {
   std::array<double, 2> y  = { 0, 0 };
   std::array<double, 2> vF  = { 0, 0 };
   
-  int tandem_count = 0;
+  double dist_sum = 0.0;
   double follower_dis = 0.0;
   
   for(int i_t = 1; i_t < frames; i_t++){
@@ -117,9 +117,24 @@ List get_xF(NumericMatrix xL, double lambda) {
     xF(i_t, 0) = xF(i_t-1, 0) + e[0]; 
     xF(i_t, 1) = xF(i_t-1, 1) + e[1]; 
     
+    // output
+    double dx = xL(i_t, 0) - xF(i_t, 0);
+    double dy = xL(i_t, 1) - xF(i_t, 1);
+    double dist = std::sqrt(dx*dx + dy*dy);
+    dist_sum = dist_sum + dist;
+    
+    // follower moved dis
+    dx = xF(i_t, 0) - xF(i_t - 1, 0);
+    dy = xF(i_t, 1) - xF(i_t - 1, 1);
+    follower_dis += std::sqrt(dx*dx + dy*dy);
+    
   }
+  double ave_dis = dist_sum / (frames - 1);
+  
   return List::create(
-    Named("xF") = xF
+    Named("xF") = xF,
+    Named("follower_dis") = follower_dis,
+    Named("ave_dis") = ave_dis
   );
 }
 

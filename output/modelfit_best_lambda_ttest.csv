@@ -1,0 +1,3 @@
+"","focal_species","statistic","df","p.value","estimate","method"
+"1","Cop_for",1.46646925357528,26.5591755153054,0.1543,0.0240810810810811,"Welch Two Sample t-test"
+"2","Ret_spe",1.36695803903623,68.1518114156954,0.1761,0.024,"Welch Two Sample t-test"

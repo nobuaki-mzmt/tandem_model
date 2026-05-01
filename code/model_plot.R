@@ -1,67 +1,35 @@
-# packages
+# ============================================================
+# model.R
+# Input:  data_raw/, data_fmt/stan_traj/, data_fmt/dis_comp.rda
+# Output: data_fmt/sim_res/
+#
+# Notes:  Main calculation will be performed by model_simple.cpp
+#         
+# ============================================================
+
+# Dependencies ----
 {
-  library(stringr)
-  library(data.table)
-  
-  library(slider)
-  library(broom)
-  library(tidyr)
-  library(tidyverse)
-  
-  library(car)
-  library(lme4)
-  library(multcomp)
-  
+  source("code/source.R")
   sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+  global_lambda <- 0.38
+  
+  load("data_fmt/sim_model_fit.rda")
+  load("data_fmt/dis_comp.rda")
   
 }
 
-load("data_fmt/best_param.rda")
-df_best_param
-
-# best parameter trajectory analysis ----
+# dis_ratio comparison ----
 {
+  df_plot <- df_res |> filter(near(lambda, global_lambda))
   
-  # distance ratio
-  {
-    folder_path <- "data_fmt/sim_res"
-    
-    file_list <- list.files(path = folder_path, pattern = "\\.rda$", full.names = TRUE)
-    file_list <- file_list[(file_list |> str_detect("Cop_for") | file_list |> str_detect("Ret_spe"))]
-    
-    load("data_fmt/best_param_global.rda")
-    best_lambda <- df_best_param |> pull(lambda)
-    best_lambda <- 0.379
-    
-    df_plot <- list()
-    
-    for (file in file_list) {
-      load(file)
-      species_focal = paste(str_split_i(file, "_", 4), str_split_i(file, "_", 5), sep="_")
-      data_type     = str_remove(str_split_i(file, "_", 6), ".rda")
-      
-      df_pred <- df_sim_res %>% 
-        mutate(dis_ratio = follower_dis/leader_dis) %>%
-        dplyr::select(lambda, dis_ratio, video, tandem_prop) |>
-        filter(lambda == best_lambda) %>%
-        mutate(species = species_focal, type = data_type)
-      
-      df_plot[[length(df_plot)+1]] <- df_pred
-    }
-    
-    df_plot <- rbindlist(df_plot)
-    
-    species_color <- c("Cop_for" = "#003366", "Ret_spe" = "#E66100")
-    species_labels <- c(
-      "Ret_spe"  = "R. speratus",
-      "Cop_for"  = "C. formosanus"
-    )
-    ggplot(df_plot %>% filter(species %in% c("Cop_for", "Ret_spe") & type == "tandem"), 
-           aes(dis_ratio)) +
+  # plot
+  all_label <- c(species_labels, tandem = "tandem", solo = "solo")
+  
+  ggplot(df_plot, aes(dis_ratio)) +
       geom_histogram(
-        aes(y = after_stat(ncount), fill = species), 
+        aes(y = after_stat(ncount), fill = focal_species), 
         binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
-      facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+      facet_grid(focal_species ~ type, labeller = as_labeller(all_label)) +
       scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
@@ -74,45 +42,26 @@ df_best_param
             panel.grid = element_blank(),
             strip.text = element_text(face = "italic", size = 8),
             strip.background = element_blank())  
-    ggsave("output/sim_main_tandem_dis.pdf",  
-           device = cairo_pdf, family = "Arial",
-           width = 4, height = 2.5)
     
-    ggplot(df_plot %>% filter(species %in% c("Cop_for", "Ret_spe") & type == "solo"), 
-           aes(dis_ratio)) +
-      geom_histogram(
-        aes(y = after_stat(ncount), fill = species), 
-        binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
-      facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
-      scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
-      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
-      scale_fill_manual(values = species_color) +
-      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-      labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
-      theme_bw(base_size = 7) +
-      theme(
-        aspect.ratio = 2/3, 
-        legend.position = "none",
-        panel.grid = element_blank(),
-        strip.text = element_text(face = "italic", size = 8),
-        strip.background = element_blank()
-      )
-    ggsave("output/sim_main_solo_dis.pdf",  
+  ggsave("output/modelanalysis_dis_ratio.pdf",  
            device = cairo_pdf, family = "Arial",
-           width = 4, height = 2.5)
-    
+           width = 4, height = 4)
+  
+  # stat 
+  {
     results <- df_plot %>%
-      group_by(species, type) %>%
+      group_by(focal_species, type) %>%
       summarize(
         parameter = (t.test(dis_ratio, alternative = "less", mu = 1))$parameter,
         stat = (t.test(dis_ratio, alternative = "less", mu = 1))$stat,
-        P = (t.test(dis_ratio, alternative = "less", mu = 1))$p.value,
+        P = round((t.test(dis_ratio, alternative = "less", mu = 1))$p.value, 3),
         .groups = "drop"
       )
     
-    load("data_fmt/dis_comp.rda")
+    write.csv(results, "output/modelanalysis_dis_ratio_ttest.csv")
+    
     df_stat <- rbind(
-      df_plot |> mutate(data = "model") |> dplyr::select(species, type, data, dis_ratio, name = video),
+      df_plot |> mutate(data = "model") |> dplyr::select(species = focal_species, type, data, dis_ratio, name),
       df_pair |> mutate(data = "emp", type = "tandem") |> filter(species %in% c("Cop_for" ,"Ret_spe")) |>
         dplyr::select(species, type, data, dis_ratio, name),
       df_solo |> mutate(data = "emp", type = "solo", dis_ratio = tip_dis_total/head_dis_total ) |> 
@@ -130,148 +79,135 @@ df_best_param
       summarize(
         parameter = (t.test(model, emp, paired = T))$parameter,
         stat = (t.test(model, emp, paired = T))$stat,
-        P = (t.test(model, emp, paired = T))$p.value,
+        P = round((t.test(model, emp, paired = T))$p.value, 3),
         .groups = "drop"
       )
     
-    
+    write.csv(results, "output/modelanalysis_model-emp_disratio_ttest.csv")
   }
-  
-  # data preparation
-  focal_species = "Cop_for"
-  species_focal = focal_species
-  {
-    load("data_fmt/best_param_global.rda")
-    best_lambda <- df_best_param |> pull(lambda)
-    best_lambda = 0.379
-    list_df <- NULL
-    
-    if (focal_species == "Cop_for"){
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
-      list_df[[1]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem")
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
-      list_df[[2]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem")
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
-      list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "CF")), df_ind) |>
-        mutate(type = "tandem")
-      load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda")
-      list_df[[4]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo")
-    } else if (focal_species == "Ret_spe"){
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Ret_spe.rda")
-      list_df[[1]] <- scale_BL(df_tra, df_ind)|> mutate(type = "tandem")
-      
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
-      list_df[[2]] <- scale_BL(df_tra, df_ind)|> mutate(type = "tandem")
-      
-      load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Ret_spe.rda")
-      list_df[[3]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo")
-      
-    }
-    df <- rbindlist(list_df)
-    
-    # pair 
-  
-    process_name <- function(current_name, df, lambda) {
-      df_L <- df |> filter(name == current_name)
-      df_list <- get_xF(
-        as.matrix(df_L %>% dplyr::select(x0, y0), ncol = 2), lambda = lambda
-      )
-      list(
-        df_F = data.frame(df_list$xF) |> mutate(name = current_name)
-      )
-    }
-    
-    name_list <- unique(df$name)
-    result_list <- map(name_list, ~process_name(.x, df, best_lambda))
-    
-    df_F <- map_df(result_list, "df_F")
-    df_L <- df |> dplyr::select(time, x0, y0, name,
-                                xf_emp = x1, yf_emp = y1, type)
-    
-    df_model <- data.frame(df_L, x1 = df_F$x0, y1 = df_F$y0)
-    
-    calc_step <- function(x, y) { euclid(x, y, lag(x), lag(y)) }
-    df_model <- df_model |> mutate(
-      partner_dis = euclid(x0, y0, xf_emp, yf_emp),
-      ante_step = calc_step(x0, y0),
-      post_step_model = calc_step(x1, y1),
-      post_step_emp = calc_step(xf_emp, yf_emp))
-  }
-  
-  # straightness index
-  {
-    k <- 3
-    
-    calc_path_stats <- function(x, y, step, k) {
-      net_disp <- euclid(lag(x, k), lag(y, k), lead(x, k), lead(y, k))
-      gross_disp <- slide_dbl(step, sum, .before = k - 1, .after = k)
-      tibble(
-        net_disp = net_disp,
-        gross_disp = gross_disp,
-        straightness = net_disp / gross_disp
-      )
-    }
-    
-    df_straight <- df_model |>
-      group_by(name) |> 
-      mutate(
-        ante = calc_path_stats(x0, y0, ante_step, k),
-        post = calc_path_stats(x1, y1, post_step_model, k),
-        emp  = calc_path_stats(xf_emp, yf_emp, post_step_emp, k)
-      ) |>
-      ungroup() |> 
-      tidyr::unpack(c(ante, post, emp), names_sep = "_") 
-    
-    df_plot <- df_straight |> filter(partner_dis < 2) |> 
-      group_by(name, type) |> 
-      summarise(across(ends_with("straightness"), \(x) mean(x, na.rm = TRUE))) |> 
-      ungroup() |>
-      pivot_longer(
-        cols = ends_with("straightness"),
-        names_to = "measure",
-        values_to = "mean_straightness"
-      ) |>
-      mutate(
-        measure = str_remove(measure, "_straightness")
-      )
-    
-    ggplot(df_plot, aes(x = measure, y = mean_straightness, group = name)) +
-      geom_line(linetype = 5, alpha = 0.25, linewidth = 0.25) + 
-      geom_point(size = 2, aes(color = measure))  +
-      scale_color_manual(values = c(ante = "#5C4033", post = "#1B7837", emp = "#5AAE61")) + 
-      scale_y_continuous(breaks = c(0.8, 1), labels = c(0.8, 1),  
-                         expand = expansion(mult = c(0.1, 0.1))) +
-      facet_wrap(~type)+
-      labs(x = "", y = "Straightness") +
-      theme_bw(base_size = 9) +
-      theme(aspect.ratio = 1,
-            legend.position = "none",
-            panel.grid = element_blank(),
-            strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
-            strip.text.x.bottom = element_text(face = "plain", size = 8),
-            strip.placement = "outside",
-            strip.background = element_blank()) 
-    
-    ggsave(filename = sprintf("output/straightness_%s.pdf", species_focal), 
-           device = cairo_pdf, family = "Arial",
-           width = 5, height = 4)
-    
+}
+ 
 
-    df_straight |> group_by(type) |>
-      reframe(tidy(t.test(ante_straightness, emp_straightness, paired = TRUE)))
-    df_straight |> group_by(type) |>
-      reframe(tidy(t.test(ante_straightness, post_straightness, paired = TRUE)))
+# get follower trajectory when lambda = 0.38 ----
+{
+  df <- data_prep()
+  name_list <- unique(df$name)
+  
+  process_name <- function(current_name, df, lambda) {
+    df_L <- df |> filter(name == current_name)
+    L_coords <- as.matrix(df_L %>% dplyr::select(x0, y0))
+    df_list <- get_xF(L_coords, lambda = lambda)
     
-    r <- lmer(mean_straightness ~ measure + (1|name), data = df_plot|> filter(type == "tandem"))
-    summary(glht(r, linfct = mcp(measure = "Tukey")))
+    res <- as.data.frame(df_list$xF) %>%
+      setNames(c("x1_mod", "y1_mod")) %>%
+      bind_cols(df_L %>% dplyr::select(x0, y0, x1, y1, time, name, focal_species, type, tandem))
     
-    r <- lmer(mean_straightness ~ measure + (1|name), data = df_plot|> filter(type == "solo"))
-    summary(glht(r, linfct = mcp(measure = "Tukey")))
-    
-    df_straight |> group_by(type) |>
-      reframe(tidy(t.test(ante_straightness, post_straightness, paired = TRUE)))
+    return(res)
   }
   
+  grid <- expand_grid(lambda = global_lambda, name = name_list)
+  
+  results_list <- pbmapply(
+    process_name, 
+    current_name = grid$name, 
+    lambda = grid$lambda, 
+    MoreArgs = list(df = df), 
+    SIMPLIFY = FALSE
+  )
+  
+  df_model <- bind_rows(results_list)
+  calc_step <- function(x, y) { euclid(x, y, lag(x), lag(y)) }
+  
+  df_model <- df_model |> mutate(
+    ante_step       = calc_step(x0, y0),
+    post_step_emp   = calc_step(x1, y1),
+    post_step_model = calc_step(x1_mod, y1_mod))
+  
+}
+
+## 2026-05-01 11:18
+
+# straightness index ----
+{
+  
+  k <- 3
+  calc_path_stats <- function(x, y, step, k) {
+    net_disp <- euclid(lag(x, k), lag(y, k), lead(x, k), lead(y, k))
+    gross_disp <- slide_dbl(step, sum, .before = k - 1, .after = k)
+    tibble(
+      net_disp = net_disp,
+      gross_disp = gross_disp,
+      straightness = net_disp / gross_disp
+    )
+  }
+  
+  df_straight <- df_model |>
+    group_by(name) |> 
+    mutate(
+      ante       = calc_path_stats(x0, y0, ante_step, k),
+      emp_post   = calc_path_stats(x1, y1, post_step_emp, k),
+      model_post = calc_path_stats(x1_mod, y1_mod, post_step_model, k)
+    ) |>
+    ungroup() |> 
+    tidyr::unpack(c(ante, emp_post, model_post), names_sep = "_") |>
+    dplyr::select(time, name, focal_species, type, tandem, 
+                  emp_post_straightness, ante_straightness, model_post_straightness)
+  
+  df_straight <- df_straight |> filter(tandem) |> 
+    group_by(name, type, focal_species) |> 
+    summarise(across(ends_with("straightness"), \(x) mean(x, na.rm = TRUE))) |> 
+    ungroup() |>
+    mutate(emp_straightness_ratio = emp_post_straightness / ante_straightness,
+           mod_straightness_ratio = model_post_straightness / ante_straightness)
+  
+  df_plot <- df_straight |>
+    pivot_longer(
+      cols = ends_with("straightness_ratio"),
+      names_to = "measure",
+      values_to = "mean_straightness_ratio"
+    ) |>
+    mutate(
+      measure = str_remove(measure, "_straightness_ratio")
+    ) |>
+    dplyr::select(-emp_post_straightness, -ante_straightness ,-model_post_straightness )
+  
+  ggplot(df_plot, aes(x = measure, y = mean_straightness_ratio, group = name)) +
+    geom_line(linetype = 5, alpha = 0.25, linewidth = 0.25) + 
+    geom_point(size = 2, aes(color = measure))  +
+    scale_color_manual(values = c(ante = "#5C4033", post = "#1B7837", emp = "#5AAE61")) + 
+    scale_y_continuous(breaks = c(0.8, 1), labels = c(0.8, 1),  
+                       expand = expansion(mult = c(0.1, 0.1))) +
+    facet_grid(focal_species ~type)+
+    labs(x = "", y = "Straightness") +
+    theme_bw(base_size = 9) +
+    theme(aspect.ratio = 1,
+          legend.position = "none",
+          panel.grid = element_blank(),
+          strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
+          strip.text.x.bottom = element_text(face = "plain", size = 8),
+          strip.placement = "outside",
+          strip.background = element_blank()) 
+  
+  ggsave(filename = sprintf("output/straightness_%s.pdf", species_focal), 
+         device = cairo_pdf, family = "Arial",
+         width = 5, height = 4)
+  
+
+  df_straight |> group_by(type) |>
+    reframe(tidy(t.test(ante_straightness, emp_straightness, paired = TRUE)))
+  df_straight |> group_by(type) |>
+    reframe(tidy(t.test(ante_straightness, post_straightness, paired = TRUE)))
+  
+  r <- lmer(mean_straightness ~ measure + (1|name), data = df_plot|> filter(type == "tandem"))
+  summary(glht(r, linfct = mcp(measure = "Tukey")))
+  
+  r <- lmer(mean_straightness ~ measure + (1|name), data = df_plot|> filter(type == "solo"))
+  summary(glht(r, linfct = mcp(measure = "Tukey")))
+  
+  df_straight |> group_by(type) |>
+    reframe(tidy(t.test(ante_straightness, post_straightness, paired = TRUE)))
+}
+
   # angle sd
   {
     calc_angle_stats <- function(x, y, step) {
@@ -386,90 +322,3 @@ df_best_param
          width = 2, height = 2)    
 }
 
-# model fit to obtain λ for each trajectory
-
-# data preparation
-{
-  focal_species = "Cop_for"
-  {
-    load("data_fmt/best_param_global.rda")
-    best_lambda <- df_best_param |> pull(lambda)
-    
-    list_df <- NULL
-    
-    {
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
-      list_df[[1]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem", focal_species = "Cop_for")
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
-      list_df[[2]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem", focal_species = "Cop_for")
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
-      list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "CF")), df_ind) |>
-        mutate(type = "tandem", focal_species = "Cop_for")
-      load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda")
-      list_df[[4]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo", focal_species = "Cop_for")
-
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Ret_spe.rda")
-      list_df[[5]] <- scale_BL(df_tra, df_ind)|> mutate(type = "tandem", focal_species = "Ret_spe")
-      
-      load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
-      list_df[[6]] <- scale_BL(df_tra, df_ind)|> mutate(type = "tandem", focal_species = "Ret_spe")
-      
-      load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Ret_spe.rda")
-      list_df[[7]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo", focal_species = "Ret_spe")
-      
-    }
-    df <- rbindlist(list_df)
-    df <- df |> mutate(tandem = euclid(x0, y0, x1, y1) < 2)
-  }
-  
-  
-  
-  process_name <- function(current_name, df, lambda) {
-    df_L <- df |> filter(name == current_name)
-    df_list <- get_xF(
-      as.matrix(df_L %>% dplyr::select(x0, y0), ncol = 2), lambda = lambda
-    )
-    df_model = data.frame(df_list$xF) |> mutate(name = current_name)
-    df_error <- data.frame(df_list$xF) |> 
-      cbind(df |> filter(name == current_name) |> dplyr::select(x1, y1, tandem, focal_species)) |>
-      mutate(xse = (x0 - x1)^2,
-             yse = (y0 - y1)^2) |>
-      filter(tandem) |>
-      summarise(RMSE = sqrt(sum(xse, yse)))
-    return(df_error)
-  }
-  
-  name_list <- unique(df$name)
-  lambda_list <- seq(0.1, 0.6, by = 0.01)
-  
-  df_res <- expand_grid(lambda = lambda_list, 
-                        name = unique(df$name)) |>
-    rowwise() |>
-    mutate(rmse_data = list(process_name(name, df, lambda))) |>
-    unnest(rmse_data)
-  
-  df_best <- df_res |> group_by(name) |> summarise(best_lambda = lambda[which(RMSE == min(RMSE))]) 
-  
-  df_best |> View()
-  
-  df_best <- df_best |> left_join(df |> filter(time == 0) |> dplyr::select(name, type, focal_species), by = "name")
-    
-  ggplot(df_best, aes(x = type, y = best_lambda)) + 
-    geom_boxplot(outlier.shape = NA, width = 0.3, color = "gray40", fill = "gray95") +
-    geom_jitter(width = 0.05, alpha = 0.4, color = "steelblue") + 
-    stat_summary(fun = "mean", geom = "point", color = "#D55E00", size = 3) + 
-    scale_y_continuous(limits = c(0, 0.6), breaks = c(0,0.3,0.6), labels  = c(0,0.3,0.6)) + 
-    labs(x = "", y = "best λ") +
-    theme_classic(base_size =  12) +
-    theme(aspect.ratio = 1, axis.ticks.x = element_blank())+
-    facet_wrap(~focal_species)
-  ggsave(filename = sprintf("output/best_lambda.pdf"), 
-         device = cairo_pdf, family = "Arial",
-         width = 6, height = 3)
-  
-  t.test(best_lambda ~ type, data = df_best |> filter(focal_species == "Cop_for"))
-  t.test(best_lambda ~ type, data = df_best |> filter(focal_species == "Ret_spe"))
-  
-  df_best |> summarise(mean(best_lambda))
-  
-}
