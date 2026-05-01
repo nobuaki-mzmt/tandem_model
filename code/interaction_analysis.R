@@ -28,7 +28,8 @@
     df_tra_list[[1]] <- df_tra %>% mutate(species = "Cop_for", study = "Mizumoto-Reiter-2025", type = "tandem")
     df_ind_list[[1]] <- df_ind %>% mutate(type = "tandem")
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
-    df_tra_list[[2]] <- df_tra %>% filter(str_detect(name, "CF_")) %>% mutate(species = "Cop_for", study = "Mizumoto-etal-2021", type = "tandem")
+    df_tra_list[[2]] <- df_tra %>% filter(str_detect(name, "CF_")) %>%
+      mutate(species = "Cop_for", study = "Mizumoto-etal-2021", type = "tandem")
     df_ind_list[[2]] <- df_ind %>% mutate(type = "tandem")
     load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
     df_tra_list[[3]] <- df_tra %>% mutate(species = "Cop_for", study = "Mizumoto_SciAd_2019", type = "tandem")
@@ -168,6 +169,10 @@
       filter(pair_event %in% valid_events)
     
   }
+<<<<<<< Updated upstream
+=======
+  
+>>>>>>> Stashed changes
 }
 
 # plot step length distribution ----
