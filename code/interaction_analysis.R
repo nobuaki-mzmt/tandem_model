@@ -1,8 +1,8 @@
 # ============================================================
 # interaction_analysis.R
-# Input:  data_fmt/stan_traj
-# Output: 
-# Notes:  produces plots for all empirical analysis
+# Input:  data_fmt/stan_traj, data_fmt/dis_comp.rda
+# Output: output, data_fmt/te_results.rda
+# Notes:  produces plots and perform stat analysis for all empirical analysis
 # ============================================================
 
 # prep ----
@@ -10,6 +10,247 @@
   source("code/source.R")
 }
 
+# Overall distance ratio analysis ----
+{
+  load("data_fmt/dis_comp.rda")
+  df_ant <- df_pair %>% filter(!(species %in% c("Cop_for", "Ret_spe", "Cop_ges")))
+                     
+  # tandem duration
+  {
+    df_pair$species <- factor(df_pair$species, levels = species_level)
+    df_solo$species <- factor(df_solo$species, levels = species_level)
+    
+    ggplot(df_pair, aes(x = species, y = tandem_prop)) +
+      geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
+      geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
+      scale_x_discrete(labels = species_labels) +
+      scale_y_continuous(breaks = c(0,0.5,1), labels = c(0, 0.5, 1)) +
+      coord_cartesian(ylim = c(0, 1)) +
+      labs(x = "", y = "Proportion of tandem time") +
+      theme_classic() +
+      theme(
+        axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
+        aspect.ratio = 3/4
+      ) +
+      geom_hline(yintercept = 0.75, linetype = 2)
+  }
+  
+  # tandem main distance comp
+  {
+    df_pair <- df_pair %>% filter(species %in% c("Cop_for", "Ret_spe"))  |>
+      filter(tandem_prop > 0.75)
+    
+    ggplot(df_pair, aes(x = dis_ratio)) +
+      geom_histogram(
+        aes(y = after_stat(ncount), fill = species), 
+        binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
+      facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+      scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+      scale_fill_manual(values = species_color) +
+      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+      labs(x = "Follower / Leader",
+           y = "Scaled count") +#, title = "within 2 body length") +
+      theme_bw(base_size = 7) +
+      theme(aspect.ratio = 2/3,
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.text = element_text(face = "italic", size = 8),
+            strip.background = element_blank())  
+    ggsave("output/discomp_termite_tandem.pdf",  
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 2.5)
+    
+  }
+  
+  # solo main distance comp
+  {
+    df_solo <- df_solo %>% 
+      mutate(dis_ratio = tip_dis_total / head_dis_total,
+             sex = str_split_i(video, "_", 3),
+             colony = str_split_i(video, "_", 4))
+    
+    ggplot(df_solo, aes(x = dis_ratio)) +
+      geom_histogram(
+        aes(y = after_stat(ncount), fill = species), 
+        binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
+      facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+      scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+      scale_fill_manual(values = species_color) +
+      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+      labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
+      theme_bw(base_size = 7) +
+      theme(
+        aspect.ratio = 2/3, 
+        legend.position = "none",
+        panel.grid = element_blank(),
+        strip.text = element_text(face = "italic", size = 8),
+        strip.background = element_blank()
+      )
+    ggsave("output/discomp_termite_solo.pdf",  
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 2.5)
+  }
+  
+  # distance comparison beween head and tail within tandem leader and follower
+  {
+    all_labels <- c(
+      species_labels,
+      "leader" = "Leader",
+      "follower" = "Follower"
+    )
+    df_tandem_ind <- df_tandem_ind |> mutate(dis_ratio = tip_dis_total/head_dis_total)
+    ggplot(df_tandem_ind, aes(x = dis_ratio)) +
+      geom_histogram(
+        aes(y = after_stat(ncount), fill = species), 
+        binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2, alpha = 0.8) +
+      facet_grid(role~species, labeller = as_labeller(all_labels)) +
+      scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.1)) +
+      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+      scale_fill_manual(values = species_color) +
+      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+      labs(x = "Posterior / Anterior", y = "Scaled Count")+#,title = "Solo data") +
+      theme_bw(base_size = 7) +
+      theme(
+        aspect.ratio = 2/3, 
+        legend.position = "none",
+        panel.grid = element_blank(),
+        strip.text = element_text(face = "italic", size = 8),
+        strip.background = element_blank()
+      )
+    ggsave("output/discomp_termite_tandem_ind.pdf",  
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 2.5)
+    ggsave("output/discomp_termite_tandem_ind.png",  
+           width = 4, height = 2.5)
+  }
+  
+  # stat
+  {
+    species_names <- c("Cop_for" = "C. formosanus", "Ret_spe" = "R. speratus")
+    
+    df_stat <- rbind(
+      df_pair |> 
+        mutate(type = "tandem") |>
+        dplyr::select(species, type, dis_ratio, study), 
+      df_solo|> 
+        mutate(type = "solo",
+               study = "Mizumoto_2025_JRSI") |>
+        dplyr::select(species, type, dis_ratio, study)
+    )
+    
+    # t_test
+    {
+      t_stats_df <- df_stat %>%
+        group_by(species, type) %>%
+        summarize(
+          t_results   = list(tidy(t.test(dis_ratio, alternative = "less", mu = 1))),
+          norm_p      = shapiro.test(dis_ratio)$p.value,
+          wilcox_p    = wilcox.test(dis_ratio, mu = 1)$p.value,
+          .groups = "drop"
+        ) %>%
+        unnest(t_results) %>%
+        mutate(p.value = round(p.value, 4),
+               norm_p = round(norm_p, 4), 
+               wilcox_p = round(wilcox_p, 4)) |>
+        dplyr::select(species, type, 
+               t_stat = statistic, 
+               df = parameter, 
+               p_t = p.value,
+               p_norm = norm_p, 
+               p_wilcox = wilcox_p)
+      
+      write.csv(t_stats_df, "output/discomp_termite_ttest.csv")
+    }
+    
+    # LM / LMM
+    {
+      tidy_anova <- function(model, label) {
+        anova_res <- car::Anova(model)
+        test_type <- ifelse("F value" %in% colnames(anova_res), "F", "Chisq")
+        anova_res %>% 
+          tidy() %>% 
+          filter(!term %in% c("(Intercept)", "Residuals")) %>%
+          mutate(test_stat_type = test_type,
+                 p.value = round(p.value, 4),
+                 model_id = label, 
+                 formula = deparse(formula(model)))%>%
+          dplyr::select(model_id, term, test_stat_type, 
+                        statistic, df, p.value, formula)
+      }
+      
+      # comp between species / type
+      r1 <- lmer(dis_ratio ~ species + type + (1|study), data = df_stat)
+      anova_results <- bind_rows(
+        tidy_anova(r1, "Species/type Comp")
+      ) 
+      
+      write.csv(anova_results, "output/discomp_termite_anova.csv")
+    }
+    
+  }
+  
+  # ant
+  {
+    ggplot(df_ant, aes(x = dis_ratio)) +
+      geom_histogram(
+        aes(y = after_stat(ncount), fill = species),
+        binwidth = 0.01,
+        boundary = 0,
+        color = "white",
+        linewidth = 0.2,
+        alpha = 0.8
+      ) +
+      facet_wrap(~species, ncol = 1, labeller = as_labeller(species_labels)) +
+      scale_x_continuous(limits = c(0.75, 1.25), breaks = seq(0.8, 1.2, 0.2)) +
+      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+      scale_fill_brewer(palette = "Set2") + 
+      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+      labs(
+        x = "Follower / Leader",
+        y = "Scaled Count"
+      ) +
+      theme_bw() +
+      theme(
+        aspect.ratio = 2/3,
+        legend.position = "none",
+        panel.grid = element_blank(),
+        strip.text = element_text(face = "italic", size = 9),
+        strip.background = element_blank()
+      )
+    
+    ggsave("output/discomp_ant_tandem_ind.pdf",  
+           device = cairo_pdf, family = "Arial",
+           width = 4, height = 7.5)
+    
+    # t_test
+    {
+      t_stats_df <- df_ant %>%
+        group_by(species) %>%
+        summarize(
+          t_results   = list(tidy(t.test(dis_ratio, mu = 1))),
+          norm_p      = shapiro.test(dis_ratio)$p.value,
+          wilcox_p    = wilcox.test(dis_ratio, mu = 1)$p.value,
+          .groups = "drop"
+        ) %>%
+        unnest(t_results) %>%
+        mutate(p.value = round(p.value, 4),
+               norm_p = round(norm_p, 4), 
+               wilcox_p = round(wilcox_p, 4)) |>
+        dplyr::select(species, 
+                      t_stat = statistic, 
+                      df = parameter, 
+                      p_t = p.value,
+                      p_norm = norm_p, 
+                      p_wilcox = wilcox_p)
+      
+      write.csv(t_stats_df, "output/discomp_ant_ttest.csv")
+    }
+  }
+}
+
+# Trajectory analysis ----
 # data prep ----
 {
   load("data_fmt/dis_comp.rda")
@@ -50,6 +291,7 @@
     
     df_tra <- rbindlist(df_tra_list)
     df_ind <- rbindlist(df_ind_list)
+    
     
     remove_list <- df_pair |> 
       filter(tandem_prop <= 0.75, species %in% c("Cop_for", "Ret_spe")) |> pull(name)
@@ -169,10 +411,7 @@
       filter(pair_event %in% valid_events)
     
   }
-<<<<<<< Updated upstream
-=======
-  
->>>>>>> Stashed changes
+
 }
 
 # plot step length distribution ----
@@ -201,11 +440,27 @@
       labs(x = "Step length (body length)", y = "", fill = "") +
       scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
     
-    print(p)
-    
     ggsave(plot = p, filename = sprintf("output/step_length_distribution_%s.pdf", species_name), 
            device = cairo_pdf, family = "Arial",
            width = 3, height = 3)
+    
+    p <- ggplot(df_long %>% filter(species == species_name), 
+                aes(x = step, fill = pos, y = name)) +
+      geom_density_ridges(alpha = 0.5) +
+      theme_bw(base_size = 5) + 
+      facet_wrap(~type, scales = "free_y")+
+      scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))    +
+      scale_x_continuous(limits=c(0,1.3), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
+      theme(aspect.ratio = 8,
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.placement = "outside",
+            strip.background = element_blank()) +
+      geom_vline(xintercept = 0.20, linetype = 2, alpha= 0.6) +
+      labs(x = "Step length (body length)", y = "", fill = "")
+      
+    ggsave(plot = p, filename = sprintf("output/step_length_distribution_all_%s.png", species_name), 
+           width = 5, height = 8)
   }
   step_dist_plot("Ret_spe")
   step_dist_plot("Cop_for")
@@ -244,13 +499,11 @@
         strip.text         = element_text(face = "bold.italic")
       )
     
-    p_prop
-    
-    ggsave(plot = p_prop, filename = "output/pause_patterns.pdf", 
+   ggsave(plot = p_prop, filename = "output/pause_patterns.pdf", 
            device = cairo_pdf, family = "Arial",
            width = 4, height = 4)
     
-    ggsave(plot = p_prop, filename = "output/pause_patterns.png", 
+   ggsave(plot = p_prop, filename = "output/pause_patterns.png", 
            width = 4, height = 4)
   }
   
@@ -268,23 +521,27 @@
         prop_asym = n_asym / n_total
       )
     
+    plot_aug <- list(
+      geom_abline(slope = 1, intercept = 0, linetype = "dashed"),
+      theme_bw(base_size = 11),
+        theme(aspect.ratio = 1,
+              legend.position = "none",
+              panel.grid = element_blank(),
+              strip.placement = "outside",
+              strip.background = element_blank()),
+        labs(x = "Prop Posterior pause - Anterior move",
+             y = "Prop Posterior pause - Anterior move")
+    )
+    
     ggplot(df_summary |> filter(species == "Cop_for"),
                 aes(x = n_FT / n_total, y = n_TF / n_total)) +
       geom_point() +
-      geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
       scale_x_log10(breaks = c( 0.01, 0.1), labels= c( 0.01, 0.1)) +
       scale_y_log10(breaks = c( 0.01, 0.1), labels= c( 0.01, 0.1)) +
       coord_fixed(ratio = 1, xlim = c(0.001, 0.2), ylim = c(0.001, 0.2)) +
       facet_wrap(~type) +
-      theme_bw(base_size = 11) +
-      theme(aspect.ratio = 1,
-            legend.position = "none",
-            panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank()) +
-      labs(x = "Prop Follower pause - Leader move",
-           y = "Prop Follower pause - Leader move")
-    
+      plot_aug
+      
     ggsave(filename = "output/pause_asymmetry_Cop_for.pdf", 
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
@@ -292,17 +549,12 @@
     ggplot(df_summary |> filter(species == "Ret_spe"),
            aes(x = n_FT / n_total, y = n_TF / n_total)) +
       geom_point() +
-      geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
       scale_x_log10(breaks = c(0.001, 0.01, 0.1), labels= c(0.001, 0.01, 0.1)) +
       scale_y_log10(breaks = c(0.001, 0.01, 0.1), labels= c(0.001, 0.01, 0.1)) +
       coord_fixed(ratio = 1, xlim = c(0.0001, 0.2), ylim = c(0.0001, 0.2)) +
       facet_wrap(~group) +
-      theme_classic(base_size = 11) +
-      theme(aspect.ratio = 1,
-            legend.position = "none") +
-      labs(x = "Prop Follower pause - Leader move",
-           y = "Prop Follower pause - Leader move")
-    
+      plot_aug
+      
     ggsave(filename = "output/pause_asymmetry_Ret_spe.pdf", 
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
@@ -318,23 +570,27 @@
         mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
       )
     
-    ggplot(df_compare |> filter(species == "Cop_for"),
-           aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
-      geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
-      stat_summary()+
-      scale_y_continuous(limits = c(0, 0.55), breaks = c(0,0.5), labels = c(0,0.5)) +
-      facet_wrap(~type) +
-      theme_bw(base_size = 11) +
-      scale_color_viridis_d(option = "D", begin = 0, end = 0.85) +
+    plot_aug <- list(
+      scale_color_viridis_d(option = "D", begin = 0, end = 0.85),
+      theme_bw(base_size = 11),
       theme(aspect.ratio = 1,
             legend.position = "none",
             panel.grid = element_blank(),
             strip.placement = "outside",
-            strip.background = element_blank()) +
-      labs(x = "Pause pattern",
-           y = "Post-ante angle change (rad)")
+            strip.background = element_blank()),
+        labs(x = "Pause pattern",
+             y = "Post-ante angle change (rad)")
+    )
     
-    ggsave(filename = "output/PostAnteAngleChange_Cop_for.pdf", 
+    ggplot(df_compare |> filter(species == "Cop_for"),
+           aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
+      geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
+      stat_summary()+
+      scale_y_continuous(limits = c(0, 0.7), breaks = c(0,0.5), labels = c(0,0.5)) +
+      facet_wrap(~type) +
+      plot_aug
+    
+    ggsave(filename = "output/pause_anglechange_Cop_for.pdf", 
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
     
@@ -344,114 +600,113 @@
       stat_summary()+
       scale_y_continuous(limits = c(0, 0.55), breaks = c(0,0.5), labels = c(0,0.5)) +
       facet_wrap(~type) +
-      theme_bw(base_size = 11) +
-      scale_color_viridis_d(option = "D", begin = 0, end = 0.85) +
-      theme(aspect.ratio = 1,
-            legend.position = "none",
-            panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank()) +
-      labs(x = "Pause pattern",
-           y = "Post-ante angle change (rad)")
-    
-    ggsave(filename = "output/PostAnteAngleChange_Ret_spe.pdf", 
+      plot_aug
+
+    ggsave(filename = "output/pause_anglechange_Ret_spe.pdf", 
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
   }
   
   # stat
-  ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
   {
-    df_stat <- df_pause |> filter(partner_dis < 2) |> 
-      dplyr::select(species,study, type, name, ante_pause, post_pause, state)
-    df_stat
-    
-    calc_asym <- function(df) {
-      df %>%
-        summarize(
-          TF = sum(ante_pause & !post_pause),
-          FT = sum(!ante_pause & post_pause),
-          .by = c(species, type)
-        ) %>%
-        mutate(asym = log((FT) / (TF)))
-    }
-    obs <- df_stat |> calc_asym()
-    
-    # randomization test
-    {
-      permute <- function(df) {
+    ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
+    if(F){ # skip due to computation time
+      df_stat <- df_pause |> filter(partner_dis < 2) |> 
+        dplyr::select(species,study, type, name, ante_pause, post_pause, state)
+      df_stat
+      
+      calc_asym <- function(df) {
         df %>%
-          group_by(species, type, name) %>%
-          mutate(
-            post_pause = sample(post_pause)
+          summarize(
+            TF = sum(ante_pause & !post_pause),
+            FT = sum(!ante_pause & post_pause),
+            .by = c(species, type)
           ) %>%
-          ungroup()
+          mutate(asym = log((FT) / (TF)))
+      }
+      obs <- df_stat |> calc_asym()
+      
+      # randomization test
+      {
+        permute <- function(df) {
+          df %>%
+            group_by(species, type, name) %>%
+            mutate(
+              post_pause = sample(post_pause)
+            ) %>%
+            ungroup()
+        }
+        
+        nperm <- 1000
+        
+        null <- replicate(nperm, {
+          df_stat %>%
+            permute() %>%
+            calc_asym()
+        }, simplify = FALSE) %>%
+          bind_rows(.id = "perm_id")
+        
+        res <- null %>%
+          left_join(obs, by = c("species", "type"), suffix = c("_null", "_obs"))
+        
+        pvals <- res %>%
+          summarize(
+            p = mean(asym_null >= asym_obs),
+            .by = c(species, type)
+          )
       }
       
-      nperm <- 500
+      write.csv(pvals, "output/pause_assymetry_permutation.csv")
       
-      null <- replicate(nperm, {
-        df_stat %>%
-          permute() %>%
-          calc_asym()
-      }, simplify = FALSE) %>%
-        bind_rows(.id = "perm_id")
       
-      res <- null %>%
-        left_join(obs, by = c("species", "type"), suffix = c("_null", "_obs"))
+    }
+    
+    ## angle 
+    {
+      group_list <- unique(df_compare$group)
       
-      pvals <- res %>%
-        summarize(
-          p = mean(asym_null >= asym_obs),
-          .by = c(species, type)
+      full_text <- c()
+      results <- list()
+      
+      for (i_g in group_list) {
+        
+        df_sub <- df_compare[df_compare$group == i_g, ]
+        
+        r <- lmer(mean_p_to_a_angle_change_deg ~ state + (1|name), 
+                  data = df_sub)
+        
+        r1 <- summary(r)
+        r2 <- Anova(r)
+        r3 <- summary(glht(r, linfct = mcp(state = "Tukey")))
+        
+        stats_text <- sprintf(
+          "LMM, group %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
+          i_g, r2$Df, r2$Chisq, r2$`Pr(>Chisq)`
         )
-      pvals
+        
+        tukey_text <- capture.output(summary(glht(r, linfct = mcp(state = "Tukey")))) |>
+          paste(collapse = "\r\n")
+        
+        full_text <- c( full_text,
+          paste0("### Group ", i_g, "\r\n"),
+          paste(deparse(formula(r)), "\r\n", collapse = ""),
+          stats_text,
+          "### Tukey pairwise comparison\r\n",
+          tukey_text
+        )
+        
+        results[[as.character(i_g)]] <- list(
+          model = r,
+          summary = r1,
+          anova = r2,
+          tukey = r3
+        )
+      }
+      
+      output_file <- "output/pause_p_to_a_angle_comp.md"
+      writeLines(full_text, output_file)
     }
   }
-  
-  ## angle 
-  group_list <- unique(df_compare$group)
-  
-  full_text <- c()
-  results <- list()
-  
-  for (i_g in group_list) {
-    
-    df_sub <- df_compare[df_compare$group == i_g, ]
-    
-    r <- lmer(mean_p_to_a_angle_change_deg ~ state + (1|name), 
-              data = df_sub)
-    
-    r1 <- summary(r)
-    r2 <- Anova(r)
-    r3 <- summary(glht(r, linfct = mcp(state = "Tukey")))
-    
-    stats_text <- sprintf(
-      "LMM, group %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
-      i_g, r2$Df, r2$Chisq, r2$`Pr(>Chisq)`
-    )
-    
-    tukey_text <- capture.output(summary(glht(r, linfct = mcp(state = "Tukey")))) |>
-      paste(collapse = "\r\n")
-    
-    full_text <- c( full_text,
-      paste0("### Group ", i_g, "\r\n"),
-      paste(deparse(formula(r)), "\r\n", collapse = ""),
-      stats_text,
-      "### Tukey pairwise comparison\r\n",
-      tukey_text
-    )
-    
-    results[[as.character(i_g)]] <- list(
-      model = r,
-      summary = r1,
-      anova = r2,
-      tukey = r3
-    )
-  }
-  
-  output_file <- "output/p_to_a_angle_comp.md"
-  writeLines(full_text, output_file)
 }
   
 # tandem duration ----
@@ -496,6 +751,9 @@
       }
       
       df_tandem|>colnames()
+      df_tandem |> filter(type == "solo") |> pull(name) |> unique()
+      df_tandem |> group_by(species, type, pair_event) |> summarise(count = n()) |> group_by(species, type) |> summarise(min = min(count), count = n())
+      
       ante_vals <- c("x0", "y0", "ante_theta_prev", "ante_pause", "ante_step", "ante_direction_change")
       post_vals <- c("x1", "y1", "post_theta_prev", "post_pause", "post_step", "post_direction_change")
       combos <- data.frame(ante = ante_vals, post = post_vals)
@@ -507,11 +765,11 @@
             mutate(ante_var = ante, post_var = post)
         })
       
-      save(all_te_results, file = "data_fmt/all_te_results.rda")
+      save(all_te_results, file = "data_fmt/te_results.rda")
     }
     
     # plot
-    load("data_fmt/all_te_results.rda")
+    load("data_fmt/te_results.rda")
     
     all_te_results %>% filter(species == "Cop_for") |>
       ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
@@ -603,7 +861,7 @@
           mutate(ante_var = ante, post_var = post)
       })
   
-    save(all_te_results_lag, file = "data_fmt/all_te_results_lag.rda")
+    save(all_te_results_lag, file = "data_fmt/te_results_lag.rda")
     
     # Pivot for plotting
     te_lag_long <- te_lag_results %>%

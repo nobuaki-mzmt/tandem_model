@@ -1,188 +1,279 @@
-## Mizumoto and Bourguignon 2022 Ecol Entomol
-load("data_raw/LDtandem/tandem.all.rda")
+# Other movement coordination model
 
-df_tra <- map2_df( # provide .x and .y and then run ~ to combine together
-  df.all$meta[[2]], 1:length(df.all$meta[[2]]),  # treatment & index
-  ~{
-    if(.x == "Dark") return(NULL)
-    v <- .y
-    d <- df.all[[2]][[v]]
+# prep
+{
+  library(Rcpp)
+  library(tidyr)
+  library(tidyverse)
+  library(data.table)
+  
+  sourceCpp("code/boid.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+  
+  euclid <- function(x0, y0, x1, y1) sqrt((x0 - x1)^2 + (y0 - y1)^2)
+  scale_BL <- function(df_tra, df_ind){
+    df_ind_scaled <- df_ind %>% mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
+      dplyr::select(name, meanBL)
     
-    name <- paste(df.all$meta[[1]][v], df.all$meta[[3]][v], 
-                  df.all$meta[[4]][v], sep = "_")
-    
-    tibble(
-      name = name, time = d[,1,1],
-      x0 = d[,2,1], y0 = d[,3,1],
-      x1 = d[,2,2], y1 = d[,3,2]
-    )
+    df_tra %>% left_join(df_ind_scaled, by = "name") %>%
+      mutate( across(c(x0, x1, y0, y1), ~ .x / meanBL)) %>%
+      dplyr::select(name, time, x0, y0, x1, y1)
   }
-)
-
-df_ind <- tibble( name = unique(df_tra$name)) %>%
-  mutate(
-    species = classify_species(name),
-    study = "Mizumoto_EcolEnt_2022",
-    bodyLength0 = bodylength[species],
-    bodyLength1 = bodylength[species]
-  ) %>%
-  select(name, bodyLength0, bodyLength1, species, study)
-
-
-df_temp <- subset(df_tra, name == "Cf_d0510_01")
-df_body <- subset(df_ind, name == "Cf_d0510_01")
-
-leader_pos <- cbind(df_temp$x0, df_temp$y0)
-leader_vel <- rbind(
-  c(0, 0), cbind(diff(df_temp$x0), diff(df_temp$y0))
-)
-
-n <- 3000
-
-follower_pos <- matrix(0, nrow = n + 1, ncol = 2)
-follower_vel <- matrix(0, nrow = n + 1, ncol = 2)
-
-follower_pos[2, ] <- leader_pos[1, ]
-
-boid_step <- function(rel_vec, leader_vel, repul_rad, align_rad, attra_rad) {
-  dis <- sqrt(sum(rel_vec^2))
+  wrap_angle <- function(x) {((x + pi) %% (2 * pi)) - pi}
   
-  if (dis < repul_rad) {
-    return(-rel_vec / dis)
-  }
-  
-  if (dis < align_rad) {
-    return(leader_vel / dis)
-  }
-  
-  if (dis < attra_rad) {
-    return(rel_vec / dis)
-  }
-  
-  c(0, 0)
 }
 
-cap_speed <- function(v, max_speed) {
-  v[1] <- max(min(v[1],  max_speed), -max_speed)
-  v[2] <- max(min(v[2],  max_speed), -max_speed)
-  v
+# data prep
+{
+  list_df <- NULL
+  load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
+  list_df[[1]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem")
+  load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
+  list_df[[2]] <- scale_BL(df_tra, df_ind) |> mutate(type = "tandem")
+  load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
+  list_df[[3]] <- scale_BL(df_tra %>% filter(str_detect(name, "CF")), df_ind) |>
+    mutate(type = "tandem")
+  load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda")
+  list_df[[4]] <- scale_BL(df_tra, df_ind) |> mutate(type = "solo")
+  df <- rbindlist(list_df)
+  
+  df_L <- df |> group_by(name) |>
+    mutate(x_vec = x0-lag(x0), y_vec = y0-lag(y0)) |>
+    dplyr::select(x0, y0, x_vec, y_vec, name, type)
+  
+  summary_df_L <- df_L |> group_by(name) |>
+    summarise(total_distance_L = sum(sqrt(x_vec^2 + y_vec^2), na.rm =T ))
+  
+  distance <- df |> mutate(dis = euclid(x0, y0, x1, y1)) |> pull(dis)
+  r_rep <-  quantile(distance, 0.05)
+  
+  speed <- df_L |> mutate(speed = sqrt(x_vec^2 + y_vec^2)) |> pull(speed)
+  max_speed <- quantile(speed, na.rm=T, 0.999)
+  
+  name_list <- unique(df_L$name)
 }
 
-bound_position <- function(pos, center, R) {
-  rel <- pos - center
-  d <- sqrt(sum(rel^2))
-  
-  if (d > R) {
-    return(center + rel / d * R)
-  }
-  
-  pos
-}
-reflect_velocity <- function(pos, vel, center, R) {
-  rel <- pos - center
-  d <- sqrt(sum(rel^2))
-  
-  if (d <= R) {
-    return(vel)
-  }
-  
-  n <- rel / d
-  vel - 2 * sum(vel * n) * n
-}
-
-repul_rad = 5
-align_rad = 20
-attra_rad = 40
-max_speed = 8
-center = c(0,0)
-
-#for(i in 2:dim(df_leader)[1]){
-#for(i in 2:1000){
-for (i in 2:n) {
-  rel_vec <- leader_pos[i, ] - follower_pos[i, ]
-  
-  move_vec <- boid_step(
-    rel_vec,
-    leader_vel[i, ],
-    repul_rad, align_rad, attra_rad
-  )
-  
-  next_vel <- follower_vel[i, ] + move_vec
-  next_vel <- cap_speed(next_vel, max_speed)
-  
-  follower_vel[i + 1, ] <- next_vel
-  follower_pos[i + 1, ] <- follower_pos[i, ] + next_vel
-  
-  if (sqrt(sum((follower_pos[i + 1, ] - center)^2)) > 42) {
-    follower_pos[i + 1, ] <- bound_position(follower_pos[i + 1, ], center, 42)
-    follower_vel[i + 1, ] <- reflect_velocity(
-      follower_pos[i + 1, ],
-      next_vel,
-      center,
-      42
-    )
-  } else {
-    follower_vel[i + 1, ] <- next_vel
-  }
-}
-
-plot(leader_pos[,2]~leader_pos[,1], xlim = c(-50, 50),
-     ylim = c(-50, 50), type ="l", col = "red")
-points(follower_pos[,2]~follower_pos[,1], type ="l", col = "blue")
-
-
-
-plot(y0~x0, data = df_leader[1:1000,], xlim = c(-50, 50),
-     ylim = c(-50, 50), type ="l", size = 3, col = "red")
-points(y~x, data = df_follower[1:1000,], type ="l", size = 3, col = "blue")
-
-windows()
-for(i in 50:1000){
-  plot(leader_pos[(i-9):i,2]~leader_pos[(i-9):i,1], xlim = c(-50, 50),
-       ylim = c(-50, 50), type ="l", col = "red")
-  points(follower_pos[(i-9):i,2]~follower_pos[(i-9):i,1], type ="l", col = "blue")
-  points(leader_pos[i,2]~leader_pos[i,1], col = "red", cex = 1, type = "p")
-  points(follower_pos[i,2]~follower_pos[i,1], col = "blue", cex = 1, type = "p")
-  
-  Sys.sleep(0.3)
-}
-
-dis <- sqrt((leader_pos[2:n,1] - follower_pos[2:n,1])^2 + 
-              (leader_pos[2:n,2] - follower_pos[2:n,2])^2)
-sum(sqrt(apply(leader_vel[dis < 20,]^2, 1, sum)))
-sum(sqrt(apply(follower_vel[dis < 20,]^2, 1, sum)))
-
-draw_frame <- function(i, leader_pos, follower_pos,
-                       trail = 10,
-                       xlim = c(-50, 50),
-                       ylim = c(-50, 50)) {
-  
-  plot(NA,
-       xlim = xlim, ylim = ylim,
-       xlab = "x", ylab = "y",
-       asp = 1)
-  
-  idx <- max(1, i - trail):i
-  
-  lines(leader_pos[idx, 1], leader_pos[idx, 2], col = "red", lwd = 2)
-  lines(follower_pos[idx, 1], follower_pos[idx, 2], col = "blue", lwd = 2)
-  
-  points(leader_pos[i, 1], leader_pos[i, 2], col = "red", pch = 16, cex = 1.2)
-  points(follower_pos[i, 1], follower_pos[i, 2], col = "blue", pch = 16, cex = 1.2)
-}
-
-#install.packages("av")
-library(av)
-
-av_capture_graphics(
-  expr = {
-    for (i in 50:300) {
-      draw_frame(i, leader_pos, follower_pos)
+# run sim SA
+{
+  # boid (2 zones)
+  {
+    process_name <- function(current_name, df,
+                             w_att, r_rep, max_speed) {
+      df_L <- df |> filter(name == current_name)
+      res <- run_boid_cpp(
+        as.matrix(df_L[,1:4], ncol = 4), 
+        w_att, r_rep, max_speed
+      )
+      
+      list(
+        #df_F = tibble(data.frame(res$df_F)) |> 
+        #  dplyr::select(x1 = X1, y1 = X2, x1_vec = X3, y1_vec = X4) |>
+        #  mutate(name = current_name),
+        mean_distance = res$mean_distance,
+        total_distance_F = res$total_distance_F
+      )
     }
-  },
-  output = "boid.mp4",
-  width = 600,
-  height = 600,
-  framerate = 10
+    
+    
+    run_one_param <- function(w_att) {
+      
+      result_list <- map(name_list, ~process_name(.x, df_L, w_att, r_rep, max_speed))
+      
+      tibble(
+        name = name_list,
+        mean_distance = map_dbl(result_list, "mean_distance"),
+        total_distance_F = map_dbl(result_list, "total_distance_F")
+      ) |>
+        left_join(summary_df_L, by = "name") |>
+        summarise(
+          mean_distance = mean(mean_distance),
+          dis_ratio = mean(total_distance_F / total_distance_L)
+        ) |>
+        mutate(
+          w_att = w_att
+        )
+    }
+    
+    
+    param_grid <- expand.grid(w_att = seq(0, 1, 0.01))
+    results_boid <- pmap_dfr(param_grid, run_one_param, .progress = TRUE)
+  }
+  
+  # zone 3
+  {
+    process_name <- function(current_name, df,
+                             r_ali, r_rep, max_speed) {
+      df_L <- df |> filter(name == current_name)
+      res <- run_zone_cpp(
+        as.matrix(df_L[,1:4], ncol = 4), 
+        r_ali, r_rep, max_speed
+      )
+      
+      list(
+        #df_F = tibble(data.frame(res$df_F)) |> 
+        #  dplyr::select(x1 = X1, y1 = X2, x1_vec = X3, y1_vec = X4) |>
+        #  mutate(name = current_name),
+        mean_distance = res$mean_distance,
+        total_distance_F = res$total_distance_F
+      )
+    }
+    
+    run_one_param <- function(r_ali) {
+      
+      result_list <- map(name_list, ~process_name(.x, df_L, r_ali, r_rep, max_speed))
+      
+      tibble(
+        name = name_list,
+        mean_distance = map_dbl(result_list, "mean_distance"),
+        total_distance_F = map_dbl(result_list, "total_distance_F")
+      ) |>
+        left_join(summary_df_L, by = "name") |>
+        summarise(
+          mean_distance = mean(mean_distance),
+          dis_ratio = mean(total_distance_F / total_distance_L)
+        ) |>
+        mutate(
+          r_ali = r_ali
+        )
+    }
+    
+    param_grid <- expand.grid(r_ali = seq(0.5, 5, 0.1))
+    results_zone3 <- pmap_dfr(param_grid, run_one_param, .progress = TRUE)
+  }
+  
+  # run_vicsek_cpp
+  {
+    process_name <- function(current_name, df, f_weight) {
+      df_L <- df |> filter(name == current_name)
+      res <- run_vicsek_cpp(
+        as.matrix(df_L[,1:4], ncol = 4), f_weight
+      )
+      
+      list(
+        #df_F = tibble(data.frame(res$df_F)) |> 
+        #  dplyr::select(x1 = X1, y1 = X2, x1_vec = X3, y1_vec = X4) |>
+        #  mutate(name = current_name),
+        mean_distance = res$mean_distance,
+        total_distance_F = res$total_distance_F
+      )
+    }
+    
+    run_one_param_vicsek <- function(f_weight) {
+      
+      result_list <- map(name_list, ~process_name(.x, df_L, f_weight))
+      
+      tibble(
+        name = name_list,
+        mean_distance = map_dbl(result_list, "mean_distance"),
+        total_distance_F = map_dbl(result_list, "total_distance_F")
+      ) |>
+        left_join(summary_df_L, by = "name") |>
+        summarise(
+          mean_distance = mean(mean_distance),
+          dis_ratio = mean(total_distance_F / total_distance_L)
+        ) |>
+        mutate(
+          f_weight = f_weight
+        )
+    }
+    
+    param_grid <- expand.grid(f_weight = seq(0, 1, 0.01))
+    results_vicsek <- pmap_dfr(param_grid, run_one_param_vicsek, .progress = TRUE)
+  }
+}
+
+load("data_fmt/best_param_global.rda")
+
+
+shared_elements <- list(
+  geom_hline(yintercept = 1, linetype = "dashed", alpha = 0.5),
+  scale_y_continuous(limits = c(0, 3), breaks = 0:3),
+  scale_x_continuous(breaks = c(0, 1, 5))
 )
+
+p1 <- ggplot(df_param, aes(x = lambda, y = dis_ratio)) + geom_line() +
+  geom_point(data = df_best_param) + labs(x = "λ", y = "Distance ratio\n(follower / leader)")
+
+p2 <- ggplot(results_boid, aes(x = w_att, y = dis_ratio)) + geom_line() + labs(x = "w_att", y = "")
+
+p3 <- ggplot(results_zone3, aes(x = r_ali, y = dis_ratio)) + geom_line() + labs(x = "r_ali", y = "")
+
+p4 <- ggplot(results_vicsek, aes(x = f_weight, y = dis_ratio)) + geom_line() + labs(x = "f_weight", y = "")
+
+(p1 | p2 | p3 | p4) + 
+  plot_layout(guides = "collect") & 
+  shared_elements &
+  theme_classic(base_size = 9) &
+  theme(
+    aspect.ratio = 1,
+    axis.title.y = element_text(margin = margin(r = 10))
+  )
+
+
+
+
+shared_elements <- list(
+  geom_hline(yintercept = 1, linetype = "dashed", alpha = 0.5),
+  scale_y_continuous(limits = c(0, 5), breaks = c(0, 1, 3, 5)),
+  scale_x_continuous(breaks = c(0, 1, 5))
+)
+
+p1 <- ggplot(df_param, aes(x = lambda, y = mean_dis)) + geom_line() +
+  geom_point(data = df_best_param) + labs(x = "λ", y = "Distance ratio\n(follower / leader)")
+
+p2 <- ggplot(results_boid, aes(x = w_att, y = mean_distance)) + geom_line() + labs(x = "w_att", y = "")
+
+p3 <- ggplot(results_zone3, aes(x = r_ali, y = mean_distance)) + geom_line() + labs(x = "r_ali", y = "")
+
+p4 <- ggplot(results_vicsek, aes(x = f_weight, y = mean_distance)) + geom_line() + labs(x = "f_weight", y = "")
+
+(p1 | p2 | p3 | p4) + 
+  plot_layout(guides = "collect") & 
+  shared_elements &
+  theme_classic(base_size = 9) &
+  theme(
+    aspect.ratio = 1,
+    axis.title.y = element_text(margin = margin(r = 10))
+  )
+
+
+df_best_param
+
+results_vicsek |> filter(near(round(mean_distance,1), 1))
+
+process_name <- function(current_name, df, f_weight) {
+  df_L <- df |> filter(name == current_name)
+  res <- run_vicsek_cpp(
+    as.matrix(df_L[, 1:4], ncol = 4), f_weight
+  )
+  list(
+    df_F = as_tibble(res$df_F) |> 
+      setNames(c("x1", "y1", "x1_vec", "y1_vec")) |> 
+      mutate(name = current_name)
+  )
+}
+
+single_run_results <- map(name_list, ~process_name(.x, df_L, f_weight = 0.5))
+
+df_F <- map(single_run_results, "df_F") |> list_rbind()
+
+df_vicsek <- cbind(df_L, df_F |> select(-name))
+
+df_vicsek <- df_vicsek |> na.omit() |>
+  mutate(
+    partner_dis = euclid(x0, y0, x1, y1),
+    partner_dir = wrap_angle(atan2(y1 - y0, x1 - x0) - atan2(y_vec, x_vec)),
+    rx = partner_dis * cos(partner_dir),
+    ry = partner_dis * sin(partner_dir)
+  )
+
+ggplot(df_vicsek, aes(rx, ry))+
+  geom_bin_2d()
+
+
+ggplot(df_vicsek[1:100,])+
+  geom_path(aes(x0,y0), col = "red")+
+  geom_path(aes(x1,y1), col = "blue" )
+
+
+
 

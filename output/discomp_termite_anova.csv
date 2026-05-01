@@ -1,0 +1,3 @@
+"","model_id","term","test_stat_type","statistic","df","p.value","formula"
+"1","Species/type Comp","species","Chisq",2.73298234313614,1,0.0983,"dis_ratio ~ species + type + (1 | study)"
+"2","Species/type Comp","type","Chisq",103.382040277502,1,0,"dis_ratio ~ species + type + (1 | study)"

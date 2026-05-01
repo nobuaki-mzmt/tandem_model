@@ -14,7 +14,9 @@ This repository includes R/Python/C++ scripts for the data and model analysis.
 
 - `README.md`: this file
 - [code](./code): R and C++ scripts for trajectory simulation and analysis.
-  - `distance_comp.R`: R scripts for empirical comparison of movement trajectories.
+  - `source.R`: R scripts for library loading and helper functions.
+  - `format_trajectories.R`: R scripts for formatting all trajectories.
+  - `interaction_analysis.R`: R scripts for empirical comparison of movement trajectories.
   - `model.R`: R scripts for model fitting and simulations.
   - `model.cpp`: C++ scripts for core part of simulations.
   - `trajectory_example.R`: R scripts for trajectory visualization. Generates data for [trajectory_visualization](./trajectory_visualization)
@@ -31,6 +33,10 @@ This repository includes R/Python/C++ scripts for the data and model analysis.
     - `df_solo`: solo movement data with columns `video` (video ID), `head_dis_total` (total head displacement), `tip_dis_total` (total tip displacement), `species`.
     - `df_pair`: tandem pair data with columns `name` (video ID), `leader_dis_total`, `follower_dis_total`, `total_time`, `tandem_time`, `species`, `study`.
     - `df_tandem_ind`: individual posture of tandem running termites with columns `video` (video ID), `head_dis_total` (total head displacement), `tip_dis_total` (total tip displacement), `species`, and `role`.
+  - `te_results.rda`, `te_results_lag.rda`: transfer entropy results
+  
+
+  
   - sim_res: simulation results. Not synchronized through github due to the file size.
   - `best_param.rda`: model fitting results
   - `sim_summary.rda`: results of sensitivity analysis
