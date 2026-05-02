@@ -13,16 +13,6 @@
   sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
 }
 
-# Helper Functions ----
-scale_BL <- function(df_tra, df_ind){
-  df_ind_scaled <- df_ind %>% mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
-    dplyr::select(name, meanBL)
-  
-  df_tra %>% left_join(df_ind_scaled, by = "name") %>%
-    mutate( across(c(x0, x1, y0, y1), ~ .x / meanBL)) %>%
-    dplyr::select(name, time, x0, y0, x1, y1)
-}
-
 # Model fitting ----
 # fit to obtain λ for each trajectory
 # fitting is evaluated by trajectory similarity in RMSE
@@ -121,6 +111,28 @@ if(F){
   
   df_ttst <- rbind(r1, r2)
   write.csv(df_ttst, file = "output/modelfit_best_lambda_ttest.csv")
+  
+  df_best %>%
+    group_by(focal_species, type) %>%
+    summarize(
+      norm_p      = shapiro.test(best_lambda)$p.value,
+      .groups = "drop"
+    )
+  
+  r1 <- wilcox.test(best_lambda ~ type, data = df_best |> filter(focal_species == "Cop_for"))
+  r1 <- tidy(r1) %>%
+    mutate(focal_species = "Cop_for", p.value = round(p.value, 4)) %>%
+    dplyr::select(focal_species, statistic, p.value, method)
+  
+  r2 <- wilcox.test(best_lambda ~ type, data = df_best |> filter(focal_species == "Ret_spe"))
+  r2 <- tidy(r2) %>%
+    mutate(focal_species = "Ret_spe", p.value = round(p.value, 4)) %>%
+    dplyr::select(focal_species, statistic, p.value, method)
+  
+  
+  df_wilcox <- rbind(r1, r2)
+  write.csv(df_ttst, file = "output/modelfit_best_lambda_ttest.csv")
+  
   
   #
   df_best_summary <- df_best |> 

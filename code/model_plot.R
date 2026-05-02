@@ -15,7 +15,6 @@
   
   load("data_fmt/sim_model_fit.rda")
   load("data_fmt/dis_comp.rda")
-  
 }
 
 # dis_ratio comparison ----
@@ -55,6 +54,8 @@
         parameter = (t.test(dis_ratio, alternative = "less", mu = 1))$parameter,
         stat = (t.test(dis_ratio, alternative = "less", mu = 1))$stat,
         P = round((t.test(dis_ratio, alternative = "less", mu = 1))$p.value, 3),
+        norm_p      = shapiro.test(dis_ratio)$p.value,
+        wilcox_p    = wilcox.test(dis_ratio, mu = 1)$p.value,
         .groups = "drop"
       )
     
@@ -87,7 +88,6 @@
   }
 }
  
-
 # get follower trajectory when lambda = 0.38 ----
 {
   df <- data_prep()
@@ -170,6 +170,22 @@
       measure = str_remove(measure, "_straightness_ratio")
     ) |>
     dplyr::select(-emp_post_straightness, -ante_straightness ,-model_post_straightness )
+  
+  
+  ggplot(df_pair, aes(x = species, y = tandem_prop)) +
+    geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
+    geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
+    scale_x_discrete(labels = species_labels) +
+    scale_y_continuous(breaks = c(0,0.5,1), labels = c(0, 0.5, 1)) +
+    coord_cartesian(ylim = c(0, 1)) +
+    labs(x = "", y = "Proportion of tandem time") +
+    theme_classic() +
+    theme(
+      axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
+      aspect.ratio = 3/4
+    ) +
+    geom_hline(yintercept = 0.75, linetype = 2)
+  
   
   ggplot(df_plot, aes(x = measure, y = mean_straightness_ratio, group = name)) +
     geom_line(linetype = 5, alpha = 0.25, linewidth = 0.25) + 

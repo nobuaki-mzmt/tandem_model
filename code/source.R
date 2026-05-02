@@ -50,6 +50,15 @@ species_labels <- c(
 )
 
 # freq use data
+# Helper Functions ----
+scale_BL <- function(df_tra, df_ind){
+  df_ind_scaled <- df_ind %>% mutate(meanBL = (bodyLength0 + bodyLength1) / 2) %>%
+    dplyr::select(name, meanBL)
+  
+  df_tra %>% left_join(df_ind_scaled, by = "name") %>%
+    mutate( across(c(x0, x1, y0, y1), ~ .x / meanBL)) %>%
+    dplyr::select(name, time, x0, y0, x1, y1)
+}
 # data preparation
 data_prep <- function(){
   list_df <- NULL

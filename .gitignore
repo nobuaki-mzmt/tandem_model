@@ -17,6 +17,7 @@ original_video
 
 # User-specific files
 .Ruserdata
+.Rprophile
 
 # Example code in package build process
 *-Ex.R
