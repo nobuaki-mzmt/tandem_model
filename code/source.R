@@ -49,6 +49,9 @@ species_labels <- c(
   "Cop_for"  = "C. formosanus"
 )
 
+all_label <- c(species_labels, tandem = "tandem", solo = "solo")
+
+
 # freq use data
 # Helper Functions ----
 scale_BL <- function(df_tra, df_ind){

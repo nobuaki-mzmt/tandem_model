@@ -417,6 +417,158 @@
 
 }
 
+# path smoothness
+{
+  # straightness
+  {
+    k <- 3
+    calc_path_stats <- function(x, y, step, k) {
+      net_disp <- euclid(lag(x, k), lag(y, k), lead(x, k), lead(y, k))
+      gross_disp <- slide_dbl(step, sum, .before = k - 1, .after = k)
+      tibble(
+        net_disp = net_disp,
+        gross_disp = gross_disp,
+        straightness = net_disp / gross_disp
+      )
+    }
+    
+    df_straight <- df_tra |> 
+      group_by(name, species, type, group, study) |> 
+      mutate(
+        ante       = calc_path_stats(x0, y0, ante_step, k),
+        post   = calc_path_stats(x1, y1, post_step, k)
+      ) |>
+      tidyr::unpack(c(ante, post), names_sep = "_") |>
+      filter(partner_dis < 2) |> 
+      summarise(across(ends_with("straightness"), \(x) mean(x, na.rm = TRUE))) |> 
+      ungroup() |>
+      mutate(straightness_ratio = post_straightness / ante_straightness)
+    
+    # plot
+    {
+      ggplot(df_straight, aes(x = straightness_ratio)) +
+        geom_histogram(aes(y = after_stat(ncount), fill = species), 
+                       binwidth = 0.005, boundary = 0, color = "white", linewidth = 0.2) +
+        facet_grid(species~type, labeller = as_labeller(all_label), switch = "both") +
+        scale_x_continuous(breaks = seq(0.8, 1.2, 0.1)) +
+        coord_cartesian(xlim = c(0.88, 1.12))+
+        scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+        scale_fill_manual(values = species_color) +
+        geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+        labs(x = "Path straightness ratio (posterior/anterior)",
+             y = "Scaled count") +#, title = "within 2 body length") +
+        theme_bw(base_size = 7) +
+        theme(aspect.ratio = 2/3,
+              legend.position = "none",
+              panel.grid = element_blank(),
+              strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
+              strip.text.x.bottom = element_text(face = "plain", size = 8),
+              strip.placement = "outside",
+              strip.background = element_blank()) 
+      
+      ggsave("output/straightness_index_emp.pdf",  
+             device = cairo_pdf, family = "Arial",
+             width = 5, height = 3.5)
+      ggsave("output/straightness_index_emp.png",  
+             width = 5, height = 3.5)
+      ggsave("output/straightness_index_emp.svg",  
+             width = 5, height = 3.5)
+      }
+    
+    # stat
+    {
+      t_stats_df <- df_straight %>%
+        group_by(species, type) %>%
+        summarize(
+          t_results   = list(tidy(t.test(straightness_ratio, alternative = "greater", mu = 1))),
+          norm_p      = shapiro.test(straightness_ratio)$p.value,
+          wilcox_p    = wilcox.test(straightness_ratio, mu = 1)$p.value,
+          .groups = "drop"
+        ) %>%
+        unnest(t_results) %>%
+        mutate(p.value = round(p.value, 4),
+               norm_p = round(norm_p, 4), 
+               wilcox_p = round(wilcox_p, 4)) |>
+        dplyr::select(species, type, 
+                      t_stat = statistic, 
+                      df = parameter, 
+                      p_t = p.value,
+                      p_norm = norm_p, 
+                      p_wilcox = wilcox_p)
+      
+      write.csv(t_stats_df, "output/straightness_emp_ttest.csv")
+    }
+  }
+  
+  # turning angle
+  {
+    # data
+    df_turn <- df_pause |> mutate(
+      ante_direction_change = ifelse(
+        ante_pause, NA_real_, abs(wrap_angle(ante_direction_change))),
+      post_direction_change = ifelse(
+        post_pause, NA_real_, abs(wrap_angle(post_direction_change)))
+    )|> filter(partner_dis < 2) |> 
+      group_by(name, species, type, group, study) |> summarise(
+        ante_direction_change = mean(ante_direction_change, na.rm = T),
+        post_direction_change = mean(post_direction_change, na.rm = T),
+        mean_angle_diff = ante_direction_change/post_direction_change
+      )
+    
+    # plot
+    {
+      ggplot(df, aes(x = mean_angle_diff)) +
+        geom_histogram(aes(y = after_stat(ncount), fill = species), 
+                       binwidth = 0.05, boundary = 0, color = "white", linewidth = 0.2) +
+        facet_grid(species~type, labeller = as_labeller(all_label), switch = "both") +
+        scale_x_continuous(breaks = seq(0.5, 1.5, 0.5)) +
+        coord_cartesian(xlim = c(0, 2))+
+        scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+        scale_fill_manual(values = species_color) +
+        geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+        labs(x = "Sinuousity ratio (posterior/anterior)", y = "Scaled count") +
+        theme_bw(base_size = 7) +
+        theme(aspect.ratio = 2/3,
+              legend.position = "none",
+              panel.grid = element_blank(),
+              strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
+              strip.text.x.bottom = element_text(face = "plain", size = 8),
+              strip.placement = "outside",
+              strip.background = element_blank()) 
+      
+      ggsave("output/turn_angle_emp.pdf",  
+             device = cairo_pdf, family = "Arial",
+             width = 5, height = 3.5)
+      ggsave("output/turn_angle_emp.svg",  
+             width = 5, height = 3.5)
+    }
+      
+    # stat
+    {
+      t_stats_df <- df_turn %>%
+        group_by(species, type) %>%
+        summarize(
+          t_results   = list(tidy(t.test(mean_angle_diff, alternative = "greater", mu = 1))),
+          norm_p      = shapiro.test(mean_angle_diff)$p.value,
+          wilcox_p    = wilcox.test(mean_angle_diff, mu = 1)$p.value,
+          .groups = "drop"
+        ) %>%
+        unnest(t_results) %>%
+        mutate(p.value = round(p.value, 4),
+               norm_p = round(norm_p, 4), 
+               wilcox_p = round(wilcox_p, 4)) |>
+        dplyr::select(species, type, 
+                      t_stat = statistic, 
+                      df = parameter, 
+                      p_t = p.value,
+                      p_norm = norm_p, 
+                      p_wilcox = wilcox_p)
+      
+      write.csv(t_stats_df, "output/sinuousity_emp_ttest.csv")
+    }
+  }
+}
+
 # plot step length distribution ----
 {
   df_long <- df_pause %>% 
@@ -878,78 +1030,77 @@
             return(res)
           })
       })
-      
-      save(all_te_results_lag, file = "data_fmt/te_results_lag.rda")
+      te_lag_results <- all_te_results_lag
+      save(te_lag_results, file = "data_fmt/te_results_lag.rda")
     }
     
     # 2026-05-01 11:35
     load("data_fmt/te_results_lag.rda")
     
+    # plot
+    te_lag_results <- te_lag_results %>% 
+      mutate( te_diff = te_ante_post - te_post_ante)
     
-    # Pivot for plotting
-    te_lag_long <- te_lag_results %>%
-      pivot_longer(cols = c(te_ante_post, te_post_ante), 
-                   names_to = "direction", 
-                   values_to = "te_value")
-    
-    te_lag_results %>% 
-      mutate( te_diff = te_ante_post - te_post_ante) |>
-      group_by(lag, species, type) |>
+    te_lag_sum <- te_lag_results |> group_by(lag, species, type, ante_var) |>
       summarise( te_ante_post  = mean(te_ante_post ),
                  te_post_ante  = mean(te_post_ante ),
                  te_diff  = mean(te_diff )
-                 ) |> ungroup() |>
-      ggplot(aes(x = lag)) +
-      geom_point(aes(y = te_ante_post), col = 1) +
-      geom_point(aes(y = te_post_ante), col = 2) +
-      geom_point(aes(y = te_diff), col = 3) +
+      ) |> ungroup()
+    
+    ggplot(te_lag_sum, aes(x =lag, y = te_diff, col = ante_var)) +
+      geom_point()+
+      scale_y_continuous(limits = c(-0.1, 0.15), breaks = c(-0.1, 0, 0.1), labels = c(-0.1, 0, 0.1))+
+      scale_color_brewer(palette = "Dark2") +
+      geom_hline(yintercept = 0, linetype = 2) +
+      theme_classic(base = 9) +
+      theme(aspect.ratio = 1) +
+      labs(x = "Lag", y = "Net Transfer Entropy") +
       facet_wrap(type~species)
     
-    ggplot(te_lag_long, aes(x = lag, y = te_value, color = direction, group = interaction(pair_event, direction))) +
-      geom_line(alpha = 0.2) + # Individual paths
-      stat_summary(fun = mean, geom = "line", size = 1.2, aes(group = direction)) + # Average path
-      facet_grid(species ~ type) +
-      theme_minimal() +
-      labs(title = "Transfer Entropy across Different Lags",
-           subtitle = "Thick lines represent the mean; thin lines represent individual pairs",
-           x = "Lag (steps)",
-           y = "Transfer Entropy (bits)")
+    ggsave(filename = "output/transfer_entropy_lags.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 5, height = 4)
   }
-  
   
   # directional change and pausing
   {
-    # calc
-    calc_te <- function(df, var_ante, var_post) {
-      print(paste(df$name[1], var_ante, var_post))
-      te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
-                             nboot = 500, quiet = T)
-      data.frame(
-        te_ante_post = te$coef[1,2], 
-        te_post_ante = te$coef[2,2]
-      )
-    }
+    # data
+    if(F){
+      # calc
+      calc_te <- function(df, var_ante, var_post) {
+        print(paste(df$name[1], var_ante, var_post))
+        te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
+                               nboot = 500, quiet = T)
+        data.frame(
+          te_ante_post = te$coef[1,2], 
+          te_post_ante = te$coef[2,2]
+        )
+      }
+        
+      ante_vals <- c("ante_direction_change", "ante_pause")
+      post_vals <- c("post_pause", "post_direction_change")
+      combos <- data.frame(ante = ante_vals, post = post_vals)
+      te_pause_curve_results <- combos %>%
+        pmap_dfr(function(ante, post) {
+          df_tandem %>%
+            group_by(species, type, pair_event) %>%
+            group_modify(~ calc_te(.x, ante, post)) %>%
+            mutate(ante_var = ante, post_var = post)
+        })
       
-    ante_vals <- c("ante_direction_change", "ante_pause")
-    post_vals <- c("post_pause", "post_direction_change")
-    combos <- data.frame(ante = ante_vals, post = post_vals)
-    pause_curve_te_results <- combos %>%
-      pmap_dfr(function(ante, post) {
-        df_tandem %>%
-          group_by(species, type, pair_event) %>%
-          group_modify(~ calc_te(.x, ante, post)) %>%
-          mutate(ante_var = ante, post_var = post)
-      })
+      save(te_pause_curve_results, file = "data_fmt/te_pause_curve.rda")
+    }
     
-    save(pause_curve_te_results, file = "data_fmt/pause_curve_te_results.rda")
+    load("data_fmt/te_pause_curve.rda")
     
-    all_te_results <- all_te_results %>%  mutate(treat = paste(ante_var, post_var),
+    te_pause_curve_results <- te_pause_curve_results %>%  mutate(treat = paste(ante_var, post_var),
                                te_diff = te_ante_post - te_post_ante)
-    all_te_results |>
+    te_pause_curve_results |>
       ggplot(aes(x = treat, y = te_diff)) +
       geom_jitter(alpha = 0.1, width = 0.1) +
       stat_summary()+
-      coord_flip(ylim = c(-0.1, 0.2)) +
+      coord_flip(ylim = c(-0.1, 0.15)) +
+      scale_y_continuous(breaks = c(-0.1, 0, 0.1), labels = c(-0.1, 0, 0.1))+
       facet_wrap(species~type)+
       geom_hline(yintercept = 0, linetype = 2) +
       theme_bw(base_size = 10) +
@@ -959,22 +1110,14 @@
             strip.placement = "outside",
             strip.background = element_blank())
     
-    all_te_results %>% 
-      ggplot(aes(x = treat)) +
-      geom_jitter(alpha = 0.1, width = 0.1, aes(y = te_ante_post), col = "red") +
-      geom_jitter(alpha = 0.1, width = 0.1, aes(y = te_post_ante), col = "blue") +
-      #stat_summary()+
-      coord_flip(ylim = c(-0.1, 0.2)) +
-      facet_wrap(species~type)+
-      geom_hline(yintercept = 0, linetype = 2) +
-      theme_bw(base_size = 10) +
-      labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") +
-      theme(aspect.ratio = 1,
-            panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank())
+    ggsave(filename = "output/transfer_entropy_pause-direction.pdf", 
+           device = cairo_pdf, family = "Arial",
+           width = 5, height = 4)
+    ggsave(filename = "output/transfer_entropy_pause-direction.png", 
+           width = 5, height = 4)
     
-    res <- all_te_results %>%
+    
+    res <- te_pause_curve_results %>%
       mutate(treat = paste(ante_var, post_var),
              te_diff = te_ante_post - te_post_ante) |>
       group_by(treat, species, type) |>
@@ -986,135 +1129,18 @@
       p.value = round(  p.value, 3)  ) |>
       dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
     
-    all_te_results %>%
+    te_pause_curve_results %>%
       mutate(treat = as.factor(paste(ante_var, post_var))) |>
       group_by(species, type) |>
       reframe(
         tidy(t.test(
-          te_post_ante[treat == levels(treat)[1]], 
-          te_post_ante[treat == levels(treat)[2]], 
+          te_diff[treat == levels(treat)[1]], 
+          te_diff[treat == levels(treat)[2]], 
           paired = TRUE
         ))
-      )
-    
-    
-    # plot
-    load("data_fmt/all_te_results.rda")
-    
-    all_te_results %>% filter(species == "Cop_for") |>
-      ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
-      geom_jitter(alpha = 0.1, width = 0.1) +
-      stat_summary()+
-      coord_flip(ylim = c(-0.1, 0.2)) +
-      scale_y_continuous(breaks = c(-0.1, 0, 0.1, 0.2), labels = c(-0.1, 0, 0.1, 0.2)) +
-      facet_wrap(~type)+
-      geom_hline(yintercept = 0, linetype = 2) +
-      theme_bw(base_size = 10) +
-      labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") +
-      theme(aspect.ratio = 4,
-            panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank())
-    
-    ggsave("output/transfer_entropy_Cop_for.pdf", 
-           device = cairo_pdf, family = "Arial",
-           width = 6, height = 5)
-    
-    all_te_results %>% filter(species == "Ret_spe") |>
-      ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
-      geom_jitter(alpha = 0.1, width = 0.1) +
-      stat_summary()+
-      coord_flip(ylim = c(-0.1, 0.25)) +
-      scale_y_continuous(breaks = c(-0.1, 0, 0.1, 0.2), labels = c(-0.1, 0, 0.1, 0.2)) +
-      facet_wrap(~type)+
-      geom_hline(yintercept = 0, linetype = 2) +
-      theme_bw(base_size = 10) +
-      labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") +
-      theme(aspect.ratio = 2,
-            panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank())
-    
-    ggsave("output/transfer_entropy_Ret_spe.pdf", 
-           device = cairo_pdf, family = "Arial",
-           width = 6, height = 5)
-    
-    res <- all_te_results %>%
-      mutate(treat = paste(ante_var, post_var),
-             te_diff = te_ante_post - te_post_ante) |>
-      group_by(treat, species, type) |>
-      reframe(tidy(t.test(te_diff, alternative = "greater", mu = 0)))
-    
-    res <- res |> mutate(
-      estimate = round(estimate, 3),
-      statistic   = round(statistic  , 3),
-      p.value = round(  p.value, 3)  ) |>
-      dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
-    
-    write.table(res, "output/transfer_entropy.csv", sep=",", row.names=FALSE)
+      )|> mutate(
+        estimate = round(estimate, 3),
+        statistic   = round(statistic  , 3),
+        p.value = round(  p.value, 3)  )
   }
-  
 }
-
-# lagged distance ----
-{
-  df_lag <- df_tandem |> dplyr::select(time, x0, y0, x1, y1, pair_event, species, type, group)
-  
-  lags <- 0:5
-
-  df_lagged_dist <- lapply(lags, function(L) {
-    df_lag %>%
-      group_by(pair_event) %>%
-      arrange(time, .by_group = TRUE) %>%
-      mutate(
-        x0_lag = lag(x0, L),
-        y0_lag = lag(y0, L),
-        dist_F_to_Lpast = sqrt((x1 - x0_lag)^2 + (y1 - y0_lag)^2),
-        
-        x1_lag = lag(x1, L),
-        y1_lag = lag(y1, L),
-        dist_L_to_Fpast = sqrt((x0 - x1_lag)^2 + (y0 - y1_lag)^2),
-        
-        lag = L
-      ) %>%
-      ungroup()
-  }) %>%
-    bind_rows()
-  
-  df_plot <- df_lagged_dist %>%
-    group_by(pair_event, lag, group) %>%
-    summarise(
-      med_F_to_Lpast = median(dist_F_to_Lpast, na.rm = TRUE),
-      med_L_to_Fpast = median(dist_L_to_Fpast, na.rm = TRUE),
-      .groups = "drop"
-    ) %>%
-    pivot_longer(
-      cols = c(med_F_to_Lpast, med_L_to_Fpast),
-      names_to = "direction",
-      values_to = "distance"
-    )
-  
-  ggplot(df_plot, aes(x = lag, y = distance, color = direction)) +
-    geom_point(alpha = 0.5, size = 0.8) +
-    scale_color_viridis_d(option = "D", end = 0.7) +
-    stat_smooth(method = "loess") +
-    facet_wrap(~group) +
-    theme_bw(base_size = 11) +
-    labs(x = "Lag (frame)", y = "Median distance (body length)") +
-    scale_y_continuous(limits =  c(0, 5.3),
-                       expand = expansion(mult = c(0, 0))) +
-    theme(
-      aspect.ratio       = 1,
-      legend.position    = "top",
-      panel.grid         = element_blank(),
-      strip.background   = element_blank(),
-      strip.text         = element_text(face = "bold.italic"))
-  
-  ggsave("output/lagged_partner_dis.pdf", 
-         device = cairo_pdf, family = "Arial",
-         width = 4, height = 4)
-  ggsave("output/lagged_partner_dis.png", 
-         width = 4, height = 4)
-}
-
-

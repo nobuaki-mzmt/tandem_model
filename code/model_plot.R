@@ -22,7 +22,6 @@
   df_plot <- df_res |> filter(near(lambda, global_lambda))
   
   # plot
-  all_label <- c(species_labels, tandem = "tandem", solo = "solo")
   
   ggplot(df_plot, aes(dis_ratio)) +
       geom_histogram(
@@ -125,11 +124,8 @@
   
 }
 
-## 2026-05-01 11:18
-
 # straightness index ----
 {
-  
   k <- 3
   calc_path_stats <- function(x, y, step, k) {
     net_disp <- euclid(lag(x, k), lag(y, k), lead(x, k), lead(y, k))
@@ -145,139 +141,36 @@
     group_by(name) |> 
     mutate(
       ante       = calc_path_stats(x0, y0, ante_step, k),
-      emp_post   = calc_path_stats(x1, y1, post_step_emp, k),
-      model_post = calc_path_stats(x1_mod, y1_mod, post_step_model, k)
+      model_post = calc_path_stats(x1_mod, y1_mod, post_step_model, k),
+      post       = calc_path_stats(x1, y1, post_step_emp, k)
     ) |>
     ungroup() |> 
-    tidyr::unpack(c(ante, emp_post, model_post), names_sep = "_") |>
+    tidyr::unpack(c(ante, model_post, post), names_sep = "_") |>
     dplyr::select(time, name, focal_species, type, tandem, 
-                  emp_post_straightness, ante_straightness, model_post_straightness)
+                  ante_straightness, model_post_straightness, post_straightness)
   
   df_straight <- df_straight |> filter(tandem) |> 
     group_by(name, type, focal_species) |> 
     summarise(across(ends_with("straightness"), \(x) mean(x, na.rm = TRUE))) |> 
     ungroup() |>
-    mutate(emp_straightness_ratio = emp_post_straightness / ante_straightness,
-           mod_straightness_ratio = model_post_straightness / ante_straightness)
+    mutate(mod_straightness_ratio = model_post_straightness / ante_straightness,
+           emp_straightness_ratio = post_straightness / ante_straightness)
   
-  df_plot <- df_straight |>
-    pivot_longer(
-      cols = ends_with("straightness_ratio"),
-      names_to = "measure",
-      values_to = "mean_straightness_ratio"
-    ) |>
-    mutate(
-      measure = str_remove(measure, "_straightness_ratio")
-    ) |>
-    dplyr::select(-emp_post_straightness, -ante_straightness ,-model_post_straightness )
-  
-  
-  ggplot(df_pair, aes(x = species, y = tandem_prop)) +
-    geom_boxplot(outlier.shape = NA, alpha = 0.5, width = 0.25) +
-    geom_jitter(width = 0.1, height = 0, alpha = 0.6, color = "steelblue") +
-    scale_x_discrete(labels = species_labels) +
-    scale_y_continuous(breaks = c(0,0.5,1), labels = c(0, 0.5, 1)) +
-    coord_cartesian(ylim = c(0, 1)) +
-    labs(x = "", y = "Proportion of tandem time") +
-    theme_classic() +
-    theme(
-      axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
-      aspect.ratio = 3/4
-    ) +
-    geom_hline(yintercept = 0.75, linetype = 2)
-  
-  
-  ggplot(df_plot, aes(x = measure, y = mean_straightness_ratio, group = name)) +
-    geom_line(linetype = 5, alpha = 0.25, linewidth = 0.25) + 
-    geom_point(size = 2, aes(color = measure))  +
-    scale_color_manual(values = c(ante = "#5C4033", post = "#1B7837", emp = "#5AAE61")) + 
-    scale_y_continuous(breaks = c(0.8, 1), labels = c(0.8, 1),  
-                       expand = expansion(mult = c(0.1, 0.1))) +
-    facet_grid(focal_species ~type)+
-    labs(x = "", y = "Straightness") +
-    theme_bw(base_size = 9) +
-    theme(aspect.ratio = 1,
-          legend.position = "none",
-          panel.grid = element_blank(),
-          strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
-          strip.text.x.bottom = element_text(face = "plain", size = 8),
-          strip.placement = "outside",
-          strip.background = element_blank()) 
-  
-  ggsave(filename = sprintf("output/straightness_%s.pdf", species_focal), 
-         device = cairo_pdf, family = "Arial",
-         width = 5, height = 4)
-  
-
-  df_straight |> group_by(type) |>
-    reframe(tidy(t.test(ante_straightness, emp_straightness, paired = TRUE)))
-  df_straight |> group_by(type) |>
-    reframe(tidy(t.test(ante_straightness, post_straightness, paired = TRUE)))
-  
-  r <- lmer(mean_straightness ~ measure + (1|name), data = df_plot|> filter(type == "tandem"))
-  summary(glht(r, linfct = mcp(measure = "Tukey")))
-  
-  r <- lmer(mean_straightness ~ measure + (1|name), data = df_plot|> filter(type == "solo"))
-  summary(glht(r, linfct = mcp(measure = "Tukey")))
-  
-  df_straight |> group_by(type) |>
-    reframe(tidy(t.test(ante_straightness, post_straightness, paired = TRUE)))
-}
-
-  # angle sd
+  # plot
   {
-    calc_angle_stats <- function(x, y, step) {
-      theta_prev <- atan2(y - lag(y), x - lag(x))
-      theta_next <- atan2(lead(y) - y, lead(x) - x)
-      direction_change <- atan2(
-        sin(theta_next - theta_prev), cos(theta_next - theta_prev)
-      )
-      direction_change <- ifelse(
-        step < 0.2, NA_real_, (wrap_angle(direction_change)))
-      return(direction_change)
-    }
-    wrap_angle <- function(x) {((x + pi) %% (2 * pi)) - pi}
-    
-    df_turn <- df_model |> 
-      mutate(
-        ante_direction_change = calc_angle_stats(x0, y0, ante_step),
-        post_direction_change = calc_angle_stats(x1, y1, post_step_model),
-        emp_direction_change = calc_angle_stats(xf_emp, yf_emp, post_step_emp)
-      ) |> group_by(name, type) |> filter(partner_dis < 2) |>summarise(
-        ante_direction_change = sd(ante_direction_change, na.rm = T),
-        post_direction_change = sd(post_direction_change, na.rm = T),
-        emp_direction_change = sd(emp_direction_change, na.rm = T), .groups = "drop"
-      )
-    
-    df_turn <- df_model |> 
-      mutate(
-        ante_direction_change = calc_angle_stats(x0, y0, ante_step),
-        post_direction_change = calc_angle_stats(x1, y1, post_step_model),
-        emp_direction_change = calc_angle_stats(xf_emp, yf_emp, post_step_emp)
-      ) |> group_by(name, type) |> filter(partner_dis < 2) |>summarise(
-        ante_direction_change = mean(abs(ante_direction_change), na.rm = T),
-        post_direction_change = mean(abs(post_direction_change), na.rm = T),
-        emp_direction_change = mean(abs(emp_direction_change), na.rm = T), .groups = "drop"
-      )
-    
-    df_plot <- df_turn |>
-      pivot_longer(cols = ends_with("direction_change"),
-                   values_to = "direction_change",
-                   names_to = "measure")|>
-      mutate(
-        measure = str_remove(measure, "_direction_change")
-      )
-    
-    ggplot(df_plot, aes(x = measure, y = direction_change, group = name)) +
-      geom_line(linetype = 5, alpha = 0.25, linewidth = 0.25) + 
-      geom_point(size = 2, aes(color = measure))  +
-      scale_color_manual(values = c(ante = "#5C4033", post = "#1B7837", emp = "#5AAE61")) + 
-      scale_y_continuous(limits = c(0,0.65), breaks = c(0, 0.5), labels = c(0, 0.5),  
-                         expand = expansion(mult = c(0, 0))) +
-      facet_wrap(~type)+
-      labs(x = "", y = "Mean turning angle (rad)") +
-      theme_bw(base_size = 9) +
-      theme(aspect.ratio = 1,
+    ggplot(df_straight, aes(x = mod_straightness_ratio)) +
+      geom_histogram(aes(y = after_stat(ncount), fill = focal_species), 
+                     binwidth = 0.01, boundary = 0, color = "white", linewidth = 0.2) +
+      facet_grid(focal_species~type, labeller = as_labeller(all_label), switch = "both") +
+      scale_x_continuous(breaks = seq(0.8, 1.2, 0.1)) +
+      coord_cartesian(xlim = c(0.78, 1.22))+
+      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+      scale_fill_manual(values = species_color) +
+      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+      labs(x = "Path straightness ratio (posterior/anterior)",
+           y = "Scaled count") +#, title = "within 2 body length") +
+      theme_bw(base_size = 7) +
+      theme(aspect.ratio = 2/3,
             legend.position = "none",
             panel.grid = element_blank(),
             strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
@@ -285,30 +178,260 @@
             strip.placement = "outside",
             strip.background = element_blank()) 
     
-   ggsave(filename = sprintf("output/turning_angle_%s.pdf", species_focal), 
+    ggsave("output/straightness_index_model.pdf",  
            device = cairo_pdf, family = "Arial",
-           width = 5, height = 4)
+           width = 5, height = 3.5)
+    ggsave("output/straightness_index_model.svg",  
+           width = 5, height = 3.5)
+    }
+  
+  # stat
+  {
+    t_stats_df <- df_straight %>%
+      group_by(focal_species, type) %>%
+      summarize(
+        t_results   = list(tidy(t.test(mod_straightness_ratio, alternative = "greater", mu = 1))),
+        norm_p      = shapiro.test(mod_straightness_ratio)$p.value,
+        wilcox_p    = wilcox.test(mod_straightness_ratio, mu = 1)$p.value,
+        .groups = "drop"
+      ) %>%
+      unnest(t_results) %>%
+      mutate(p.value = round(p.value, 4),
+             norm_p = round(norm_p, 4), 
+             wilcox_p = round(wilcox_p, 4)) |>
+      dplyr::select(focal_species, type, 
+                    t_stat = statistic, 
+                    df = parameter, 
+                    p_t = p.value,
+                    p_norm = norm_p, 
+                    p_wilcox = wilcox_p)
     
-    df_turn |> group_by(type) |>
-      reframe(tidy(t.test(ante_direction_change, emp_direction_change, paired = TRUE)))
-    df_turn |> group_by(type) |>
-      reframe(tidy(t.test(ante_direction_change, post_direction_change, paired = TRUE)))
+    write.csv(t_stats_df, "output/straightness_model_ttest.csv")
     
-    r <- lmer(direction_change ~ measure + (1|name), data = df_plot|> filter(type == "tandem"))
-    summary(glht(r, linfct = mcp(measure = "Tukey")))
+    t_stats_df <- df_straight %>%
+      group_by(focal_species, type) %>%
+      summarize(
+        t_results   = list(tidy(t.test(mod_straightness_ratio, emp_straightness_ratio, paired = T))),
+        wilcox_p    = wilcox.test(mod_straightness_ratio, emp_straightness_ratio, paired = T)$p.value,
+        .groups = "drop"
+      ) %>%
+      unnest(t_results) %>%
+      mutate(p.value = round(p.value, 4),
+             wilcox_p = round(wilcox_p, 4)) |>
+      dplyr::select(focal_species, type, 
+                    t_stat = statistic, 
+                    df = parameter, 
+                    p_t = p.value,
+                    p_wilcox = wilcox_p)
     
-    r <- lmer(direction_change ~ measure + (1|name), data = df_plot|> filter(type == "solo"))
-    summary(glht(r, linfct = mcp(measure = "Tukey")))
-    
+    write.csv(t_stats_df, "output/straightness-emp-comp.csv")
   }
   
-  # orientation
+}
+
+# turning angle ----
+{
+  # data
+  df_turn <- df_model |> mutate(
+    ante_pause = ante_step < 0.2,
+    post_pause_model = post_step_model < 0.2,
+    post_pause = post_step_emp < 0.2,
+    ante_theta_prev = atan2(y0 - lag(y0), x0 - lag(x0)),
+    ante_theta_next = atan2(lead(y0) - y0, lead(x0) - x0),
+    post_theta_prev_model = atan2(y1_mod - lag(y1_mod), x1_mod - lag(x1_mod)),
+    post_theta_next_model = atan2(lead(y1_mod) - y1_mod, lead(x1_mod) - x1_mod),
+    post_theta_prev = atan2(y1 - lag(y1), x1 - lag(x1)),
+    post_theta_next = atan2(lead(y1) - y1, lead(x1) - x1),
+    ante_direction_change = atan2(
+      sin(ante_theta_next - ante_theta_prev),
+      cos(ante_theta_next - ante_theta_prev)
+    ),
+    post_direction_change_model = atan2(
+      sin(post_theta_next_model - post_theta_prev_model),
+      cos(post_theta_next_model - post_theta_prev_model)
+    ),
+    post_direction_change = atan2(
+      sin(post_theta_next - post_theta_prev),
+      cos(post_theta_next - post_theta_prev)
+    ),
+    ante_direction_change = ifelse(
+      ante_pause, NA_real_, abs(wrap_angle(ante_direction_change))),
+    post_direction_change_model = ifelse(
+      post_pause_model, NA_real_, abs(wrap_angle(post_direction_change_model))),
+    post_direction_change = ifelse(
+      post_pause, NA_real_, abs(wrap_angle(post_direction_change))))|> 
+    filter(tandem) |> 
+    group_by(name, focal_species, type) |> summarise(
+      ante_direction_change = mean(ante_direction_change, na.rm = T),
+      post_direction_change_model = mean(post_direction_change_model, na.rm = T),
+      post_direction_change = mean(post_direction_change, na.rm = T),
+      mean_angle_diff = ante_direction_change/post_direction_change_model,
+      mean_angle_diff_emp = ante_direction_change/post_direction_change
+      
+    )
+  
+  # plot
+  {
+    ggplot(df_turn, aes(x = mean_angle_diff)) +
+      geom_histogram(aes(y = after_stat(ncount), fill = focal_species), 
+                     binwidth = 0.05, boundary = 0, color = "white", linewidth = 0.2) +
+      facet_grid(focal_species~type, labeller = as_labeller(all_label), switch = "both") +
+      scale_x_continuous(breaks = seq(0, 2, 0.5)) +
+      coord_cartesian(xlim = c(0, 2.5))+
+      scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+      scale_fill_manual(values = species_color) +
+      geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
+      labs(x = "Sinuousity ratio (posterior/anterior)", y = "Scaled count") +
+      theme_bw(base_size = 7) +
+      theme(aspect.ratio = 2/3,
+            legend.position = "none",
+            panel.grid = element_blank(),
+            strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
+            strip.text.x.bottom = element_text(face = "plain", size = 8),
+            strip.placement = "outside",
+            strip.background = element_blank()) 
+    
+    ggsave("output/turn_angle_model.pdf",  
+           device = cairo_pdf, family = "Arial",
+           width = 5, height = 3.5)
+    ggsave("output/turn_angle_model.svg",  
+           width = 5, height = 3.5)
+  }
+  
+  # stat
+  {
+    t_stats_df <- df_turn %>%
+      group_by(focal_species, type) %>%
+      summarize(
+        t_results   = list(tidy(t.test(mean_angle_diff, alternative = "greater", mu = 1))),
+        norm_p      = shapiro.test(mean_angle_diff)$p.value,
+        wilcox_p    = wilcox.test(mean_angle_diff, mu = 1)$p.value,
+        .groups = "drop"
+      ) %>%
+      unnest(t_results) %>%
+      mutate(p.value = round(p.value, 4),
+             norm_p = round(norm_p, 4), 
+             wilcox_p = round(wilcox_p, 4)) |>
+      dplyr::select(focal_species, type, 
+                    t_stat = statistic, 
+                    df = parameter, 
+                    p_t = p.value,
+                    p_norm = norm_p, 
+                    p_wilcox = wilcox_p)
+    
+    write.csv(t_stats_df, "output/sinuousity_model_ttest.csv")
+    
+    t_stats_df <- df_turn %>%
+      group_by(focal_species, type) %>%
+      summarize(
+        t_results   = list(tidy(t.test(mean_angle_diff, mean_angle_diff_emp, paired = T))),
+        wilcox_p    = wilcox.test(mean_angle_diff, mean_angle_diff_emp, paired = T)$p.value,
+        .groups = "drop"
+      ) %>%
+      unnest(t_results) %>%
+      mutate(p.value = round(p.value, 4),
+             wilcox_p = round(wilcox_p, 4)) |>
+      dplyr::select(focal_species, type, 
+                    t_stat = statistic, 
+                    df = parameter, 
+                    p_t = p.value,
+                    p_wilcox = wilcox_p)
+    
+    write.csv(t_stats_df, "output/sinuousity_model-emp-comp.csv")
+    
+  }
+}
+
+# step-length distribution ----
+{
+  df_long <- df_model %>% dplyr::select(ante_step, post_step = post_step_model, 
+                                        species = focal_species, type) |>
+    pivot_longer(
+      cols = matches("^(ante|post)_"),
+      names_to = c("pos", ".value"),
+      names_pattern = "(ante|post)_(.*)"
+    )
+  
+  ggplot(df_long, aes(x = step, fill = pos)) +
+    geom_density(col = "gray20", size = 0.5, alpha = 0.75) +
+    theme_bw(base_size = 11) + 
+    facet_grid(species~type, labeller = as_labeller(all_label),
+               switch = "both", scales = "free_y") +
+    scale_x_continuous(limits=c(0,1.3), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
+    scale_y_continuous(expand = c(0, 0.1), breaks = c(0,1, 2), labels = c(0,1,2)) +
+    theme(aspect.ratio = 3/4,
+          legend.position = "none",
+          panel.grid = element_blank(),
+          strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
+          strip.text.x.bottom = element_text(face = "plain", size = 8),
+          strip.placement = "outside",
+          strip.background = element_blank()) +
+    geom_vline(xintercept = 0.20, linetype = 2, alpha= 0.6) +
+    labs(x = "Step length (body length)", y = "", fill = "") +
+    scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
+  
+  ggsave(filename = "output/step_length_distribution_model.pdf", 
+         device = cairo_pdf, family = "Arial",
+         width = 4, height = 4)
+  
+  ggsave(filename = "output/step_length_distribution_model.svg", 
+         width = 4, height = 4)
+}
+
+# pause prop ----
+{
+  df_prop <- df_model |>
+    mutate( ante_pause = ante_step < 0.2,
+            post_pause = post_step_model < 0.2) |>
+    filter(!is.na(ante_pause) & !is.na(post_pause)) |>
+    mutate(
+      state = case_when(
+        !ante_pause & !post_pause ~ "FF",
+        ante_pause  & !post_pause ~ "TF",
+        !ante_pause &  post_pause ~ "FT",
+        ante_pause  &  post_pause ~ "TT" 
+      ),
+      state = factor(state, levels = c("FF", "TF", "FT", "TT"))
+    ) |>
+    count(focal_species, type, state) |>
+    group_by(focal_species, type) |>
+    mutate(prop = n / sum(n)) |>
+    ungroup()
+  
+  ggplot(df_prop, aes(x = state, y = prop, fill = state)) +
+    geom_col(width = 0.7) +
+    geom_text(aes(label = scales::percent(prop, accuracy = 0.1)),
+              vjust = -0.4, size = 3) +
+    facet_grid(focal_species~type, labeller = as_labeller(all_label),
+               switch = "both", scales = "free_y") +
+    scale_fill_viridis_d(option = "D", end = 0.85) +
+    scale_y_continuous(labels = scales::percent_format(), 
+                       breaks = c(0, 0.5, 1),
+                       limits = c(0,1),
+                       expand = expansion(mult = c(0, 0))) +
+    labs(
+      x = "State (ante | post)",
+      y = "Proportion"
+    ) +
+    theme_void(base_size = 11) +
+    theme(
+      aspect.ratio       = 1,
+      legend.position    = "none",
+      panel.grid         = element_blank(),
+      strip.background   = element_blank(),
+      strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
+      strip.text.x.bottom = element_text(face = "plain", size = 8),
+    )
+}
+
+# orientation ----
+{
   df_orient <- df_model |>
-    mutate(p_to_a_angle = atan2(y0 - y1, x0 - x1),
+    mutate(p_to_a_angle = atan2(y0 - y1_mod, x0 - x1_mod),
            p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
            p_to_a_angle_change_deg = abs(p_to_a_angle_change),
            post_step_model_group = round(post_step_model, 2)) |>
-    group_by(post_step_model_group, type) |>
+    group_by(post_step_model_group, type, focal_species) |>
     summarise(mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T),
               sd_p_to_a_angle_change_deg = sd(p_to_a_angle_change_deg, na.rm = T),
               n = n())
@@ -325,16 +448,21 @@
     scale_x_continuous(limits=c(0, 1), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
     scale_y_continuous(expand = c(0, 0.1), breaks = c(0, 1, 2), labels = c(0,1,2)) +
     scale_fill_viridis(discrete = T, option = "A", begin = 0.2, end = 0.8) +
-    labs(x = "Posterior step length (bl)", y = "Angle change (rad)" ) +
+    labs(x = "Posterior step length (bl)", y = "Angle change (rad)") +
+    facet_wrap(~focal_species, labeller = as_labeller(all_label),
+               scales = "free_y") +
     theme_classic(base_size = 9) +
     theme(aspect.ratio = 1,
           legend.position = "top",
           panel.grid = element_blank(),
           strip.placement = "outside",
+          strip.text = element_text(face = "italic", size = 8),
           strip.background = element_blank())
   
-  ggsave(filename = sprintf("output/model_orientation_%s.pdf", species_focal), 
+  ggsave(filename = "output/model_orientation.pdf", 
          device = cairo_pdf, family = "Arial",
-         width = 2, height = 2)    
+         width = 4, height = 2)    
+  ggsave(filename = "output/model_orientation.svg", 
+         width = 4, height = 2)    
 }
 
