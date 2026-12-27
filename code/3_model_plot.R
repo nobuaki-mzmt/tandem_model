@@ -58,9 +58,9 @@
     results <- df_plot %>%
       group_by(focal_species, type) %>%
       summarize(
-        parameter = (t.test(dis_ratio, alternative = "less", mu = 1))$parameter,
-        stat = (t.test(dis_ratio, alternative = "less", mu = 1))$stat,
-        P = round((t.test(dis_ratio, alternative = "less", mu = 1))$p.value, 3),
+        parameter = (t.test(dis_ratio, mu = 1))$parameter,
+        stat = (t.test(dis_ratio, mu = 1))$stat,
+        P = (t.test(dis_ratio, mu = 1))$p.value,
         norm_p      = shapiro.test(dis_ratio)$p.value,
         wilcox_p    = wilcox.test(dis_ratio, mu = 1)$p.value,
         .groups = "drop"
@@ -87,7 +87,7 @@
       summarize(
         parameter = (t.test(model, emp, paired = T))$parameter,
         stat = (t.test(model, emp, paired = T))$stat,
-        P = round((t.test(model, emp, paired = T))$p.value, 3),
+        P = (t.test(model, emp, paired = T))$p.value,
         .groups = "drop"
       )
     
@@ -107,7 +107,7 @@
     
     res <- as.data.frame(df_list$xF) %>%
       setNames(c("x1_mod", "y1_mod")) %>%
-      bind_cols(df_L %>% dplyr::select(x0, y0, x1, y1, time, name, focal_species, type, tandem))
+      bind_cols(df_L %>% dplyr::select(x0, y0, x1, y1, time, name, focal_species, type, tandem, interval))
     
     return(res)
   }
@@ -125,10 +125,12 @@
   df_model <- bind_rows(results_list)
   calc_step <- function(x, y) { euclid(x, y, lag(x), lag(y)) }
   
-  df_model <- df_model |> mutate(
+  df_model <- df_model |> group_by(name) |> mutate(
     ante_step       = calc_step(x0, y0),
     post_step_emp   = calc_step(x1, y1),
-    post_step_model = calc_step(x1_mod, y1_mod))
+    post_step_model = calc_step(x1_mod, y1_mod)) |>
+    mutate(across(c(ante_step, post_step_emp, post_step_model), ~ if_else(interval, .x, NA_real_))) |>
+    ungroup()
   
 }
 
@@ -198,15 +200,12 @@
     t_stats_df <- df_straight %>%
       group_by(focal_species, type) %>%
       summarize(
-        t_results   = list(tidy(t.test(mod_straightness_ratio, alternative = "greater", mu = 1))),
+        t_results   = list(tidy(t.test(mod_straightness_ratio, mu = 1))),
         norm_p      = shapiro.test(mod_straightness_ratio)$p.value,
         wilcox_p    = wilcox.test(mod_straightness_ratio, mu = 1)$p.value,
         .groups = "drop"
       ) %>%
       unnest(t_results) %>%
-      mutate(p.value = round(p.value, 4),
-             norm_p = round(norm_p, 4), 
-             wilcox_p = round(wilcox_p, 4)) |>
       dplyr::select(focal_species, type, 
                     t_stat = statistic, 
                     df = parameter, 
@@ -240,10 +239,10 @@
 # turning angle ----
 {
   # data
-  df_turn <- df_model |> mutate(
-    ante_pause = ante_step < 0.2,
-    post_pause_model = post_step_model < 0.2,
-    post_pause = post_step_emp < 0.2,
+  df_turn <- df_model |> group_by(name) |> mutate(
+    ante_pause = ante_step < pause_cutoff,
+    post_pause_model = post_step_model < pause_cutoff,
+    post_pause = post_step_emp < pause_cutoff,
     ante_theta_prev = atan2(y0 - lag(y0), x0 - lag(x0)),
     ante_theta_next = atan2(lead(y0) - y0, lead(x0) - x0),
     post_theta_prev_model = atan2(y1_mod - lag(y1_mod), x1_mod - lag(x1_mod)),
@@ -263,11 +262,11 @@
       cos(post_theta_next - post_theta_prev)
     ),
     ante_direction_change = ifelse(
-      ante_pause, NA_real_, abs(wrap_angle(ante_direction_change))),
+      ante_pause | lead(ante_pause), NA_real_, abs(wrap_angle(ante_direction_change))),
     post_direction_change_model = ifelse(
-      post_pause_model, NA_real_, abs(wrap_angle(post_direction_change_model))),
+      post_pause_model | lead(post_pause_model), NA_real_, abs(wrap_angle(post_direction_change_model))),
     post_direction_change = ifelse(
-      post_pause, NA_real_, abs(wrap_angle(post_direction_change))))|> 
+      post_pause | lead(post_pause), NA_real_, abs(wrap_angle(post_direction_change))))|>
     filter(tandem) |> 
     group_by(name, focal_species, type) |> summarise(
       ante_direction_change = mean(ante_direction_change, na.rm = T),
@@ -289,7 +288,7 @@
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
       geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-      labs(x = "Sinuousity ratio (posterior/anterior)", y = "Scaled count") +
+      labs(x = "Mean turning angle ratio (anterior/posterior)", y = "Scaled count") +
       theme_bw(base_size = 7) +
       theme(aspect.ratio = 2/3,
             legend.position = "none",
@@ -311,15 +310,12 @@
     t_stats_df <- df_turn %>%
       group_by(focal_species, type) %>%
       summarize(
-        t_results   = list(tidy(t.test(mean_angle_diff, alternative = "greater", mu = 1))),
+        t_results   = list(tidy(t.test(mean_angle_diff, mu = 1))),
         norm_p      = shapiro.test(mean_angle_diff)$p.value,
         wilcox_p    = wilcox.test(mean_angle_diff, mu = 1)$p.value,
         .groups = "drop"
       ) %>%
       unnest(t_results) %>%
-      mutate(p.value = round(p.value, 4),
-             norm_p = round(norm_p, 4), 
-             wilcox_p = round(wilcox_p, 4)) |>
       dplyr::select(focal_species, type, 
                     t_stat = statistic, 
                     df = parameter, 
@@ -352,7 +348,7 @@
 
 # step-length distribution ----
 {
-  df_long <- df_model %>% dplyr::select(ante_step, post_step = post_step_model, 
+  df_long <- df_model %>% filter(interval) %>% dplyr::select(ante_step, post_step = post_step_model,
                                         species = focal_species, type) |>
     pivot_longer(
       cols = matches("^(ante|post)_"),
@@ -361,11 +357,12 @@
     )
   
   ggplot(df_long, aes(x = step, fill = pos)) +
-    geom_density(col = "gray20", size = 0.5, alpha = 0.75) +
+    geom_density(col = "gray20", linewidth = 0.5, alpha = 0.75) +
     theme_bw(base_size = 11) + 
     facet_grid(species~type, labeller = as_labeller(all_label),
                switch = "both", scales = "free_y") +
-    scale_x_continuous(limits=c(0,1.3), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
+    coord_cartesian(xlim = c(0, 1.3)) +
+    scale_x_continuous(breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
     scale_y_continuous(expand = c(0, 0.1), breaks = c(0,1, 2), labels = c(0,1,2)) +
     theme(aspect.ratio = 3/4,
           legend.position = "none",
@@ -374,7 +371,7 @@
           strip.text.x.bottom = element_text(face = "plain", size = 8),
           strip.placement = "outside",
           strip.background = element_blank()) +
-    geom_vline(xintercept = 0.20, linetype = 2, alpha= 0.6) +
+    geom_vline(xintercept = pause_cutoff, linetype = 2, alpha= 0.6) +
     labs(x = "Step length (body length)", y = "", fill = "") +
     scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
   
@@ -389,8 +386,8 @@
 # pause prop ----
 {
   df_prop <- df_model |>
-    mutate( ante_pause = ante_step < 0.2,
-            post_pause = post_step_model < 0.2) |>
+    mutate( ante_pause = ante_step < pause_cutoff,
+            post_pause = post_step_model < pause_cutoff) |>
     filter(!is.na(ante_pause) & !is.na(post_pause)) |>
     mutate(
       state = case_when(
@@ -434,26 +431,28 @@
 
 # orientation ----
 {
-  df_orient <- df_model |>
-    mutate(p_to_a_angle = atan2(y0 - y1_mod, x0 - x1_mod),
+  df_orient <- df_model |> group_by(name) |>
+    mutate(p_to_a_angle = if_else(x0 != x1_mod | y0 != y1_mod, atan2(y0 - y1_mod, x0 - x1_mod), NA_real_),
            p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
-           p_to_a_angle_change_deg = abs(p_to_a_angle_change),
+           p_to_a_angle_change_rad = abs(p_to_a_angle_change),
            post_step_model_group = round(post_step_model, 2)) |>
+    filter(interval, is.finite(p_to_a_angle_change_rad)) |>
     group_by(post_step_model_group, type, focal_species) |>
-    summarise(mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T),
-              sd_p_to_a_angle_change_deg = sd(p_to_a_angle_change_deg, na.rm = T),
+    summarise(mean_p_to_a_angle_change_rad = mean(p_to_a_angle_change_rad, na.rm = T),
+              sd_p_to_a_angle_change_rad = sd(p_to_a_angle_change_rad, na.rm = T),
               n = n())
   
   ggplot(df_orient |> filter(n > 100), 
-         aes(x = post_step_model_group, y = mean_p_to_a_angle_change_deg, 
+         aes(x = post_step_model_group, y = mean_p_to_a_angle_change_rad,
              group = type, fill = type)) +
     geom_point(aes(col = type))+
     geom_line(aes(col = type)) +
     scale_color_viridis(discrete = T, option = "A", begin = 0.2, end = 0.8) +
-    geom_ribbon(aes(ymin = mean_p_to_a_angle_change_deg - sd_p_to_a_angle_change_deg, 
-                    ymax = mean_p_to_a_angle_change_deg + sd_p_to_a_angle_change_deg),
+    geom_ribbon(aes(ymin = mean_p_to_a_angle_change_rad - sd_p_to_a_angle_change_rad,
+                    ymax = mean_p_to_a_angle_change_rad + sd_p_to_a_angle_change_rad),
                 alpha = 0.25) +
-    scale_x_continuous(limits=c(0, 1), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
+    coord_cartesian(xlim = c(0, 1)) +
+    scale_x_continuous(breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
     scale_y_continuous(expand = c(0, 0.1), breaks = c(0, 1, 2), labels = c(0,1,2)) +
     scale_fill_viridis(discrete = T, option = "A", begin = 0.2, end = 0.8) +
     labs(x = "Posterior step length (bl)", y = "Angle change (rad)") +
