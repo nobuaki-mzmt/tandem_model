@@ -9,6 +9,17 @@ This repository provides access to the data and source code used for the manuscr
 
 This study compares the movement coordination between different body parts of single termites and that between leader and followers of paired tandem running, using both empicrical data analysis and mathematical modeling. This repository includes R/C++ scripts for the data and model analysis.  
 
+## Reproduce the revised analysis
+
+Run these commands from the repository root in PowerShell after [setting up the R library](./repro/README.md). Choose unused output directories.
+
+```powershell
+./repro/reproduce.ps1 -Mode cached -Library ../tandem-env/library -Output ../tandem-cached -Verify
+./repro/reproduce.ps1 -Mode full -Library ../tandem-env/library -Output ../tandem-full -Verify
+```
+
+Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ implementations and checks seven source conversions. Both use the data in this checkout. See the [verification record](./repro/CHECKS.md) for results and limitations. The original scripts, outputs and root lockfile below remain available for historical analyses.
+
 ## Table of Contents
 
 - `README.md`: this file

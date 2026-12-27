@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+repro/** -text
+data_raw/ant-termite/body-length.txt text eol=lf

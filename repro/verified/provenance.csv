@@ -1,0 +1,8 @@
+"file","source","md5","frames","max_coordinate_or_time_difference","max_length_difference"
+"stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda","pos_Cop_for_df.feather","f2d0c27d99bbbc5d7a44f378672e2d7f",45000,0,0
+"stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda","pos_Ret_spe_df.feather","055c4a470c9974c88102fdf4eb28e7f9",89920,0,0
+"stan_trajectory_Mizumoto-etal-2021_PRSB.rda","data_trajectory_Mizumoto-etal-2021_PRSB.rda","bcb6f70c5b459cd56d3948f26a0c0cf6",179940,0,0
+"stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda","coptotermes.RData","96000c11fe32fa8d624d6b38663ddb91",326280,0,0
+"stan_trajectory_Mizumoto_SciAd_2019_Ret_spe.rda","reticulitermes.RData","f6daf6f42afac8c19ea86a8cce4826cf",400974,0,0
+"stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda","Cop_for_df.feather","9b0df66d0a5c98f117a3c08670b7fe76",90000,0,0
+"stan_trajectory_solo_Mizumoto-2025-JRSI_Ret_spe.rda","Ret_spe_df.feather","c35cfe0a9e2ed5797ab4cf31633341d2",179840,0,0

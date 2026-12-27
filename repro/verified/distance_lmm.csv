@@ -1,0 +1,5 @@
+"cohort","term","n","singular","Chisq","Df","Pr(>Chisq)"
+"all","species",137,FALSE,1.70522980612554,1,0.19160545031227
+"all","context",137,FALSE,62.1831173447416,1,3.12959457635733e-15
+"strict","species",131,FALSE,3.05946330593302,1,0.0802681776535049
+"strict","context",131,FALSE,88.8543724539091,1,4.2497322307083e-21
