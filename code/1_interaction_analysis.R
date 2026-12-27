@@ -1,7 +1,7 @@
 # ============================================================
 # 1_interaction_analysis.R
 # Input:  data_fmt/stan_traj, data_fmt/dis_comp.rda
-# Output: output/
+# Output: output/empirical_<cohort>_<cutoff>/
 # Notes:  produces plots and perform stat analysis for all empirical analysis
 # ============================================================
 
@@ -25,6 +25,8 @@
   strict_only <- getOption("tandem.strict", FALSE)
   cutoff <- getOption("tandem.cutoff", 0.20)
   stopifnot(is.logical(strict_only), length(strict_only) == 1, !is.na(strict_only), length(cutoff) == 1, cutoff %in% c(0.04, 0.20))
+  out_dir <- file.path("output", sprintf("empirical_%s_%.2f", if (strict_only) "strict" else "all", cutoff))
+  if (!dir.exists(out_dir)) dir.create(out_dir, recursive = TRUE)
   set.seed(261226)
 
   # trajectory read and scale by body length
@@ -64,7 +66,7 @@
       summarise(dis_ratio = sum(euclid(x1, y1, lag(x1), lag(y1))[interval]) /
                             sum(euclid(x0, y0, lag(x0), lag(y0))[interval]),
                 tandem_prop = mean(tandem), .groups = "drop")
-    write.csv(df_pair, "output/pair_distances.csv", row.names = FALSE)
+    write.csv(df_pair, file.path(out_dir, "pair_distances.csv"), row.names = FALSE)
     
     ggplot(df_pair, aes(x = dis_ratio)) +
       geom_histogram(
@@ -83,7 +85,7 @@
             panel.grid = element_blank(),
             strip.text = element_text(face = "italic", size = 8),
             strip.background = element_blank())  
-    ggsave("output/discomp_termite_tandem.pdf",  
+    ggsave(file.path(out_dir, "discomp_termite_tandem.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 2.5)
     
@@ -114,7 +116,7 @@
         strip.text = element_text(face = "italic", size = 8),
         strip.background = element_blank()
       )
-    ggsave("output/discomp_termite_solo.pdf",  
+    ggsave(file.path(out_dir, "discomp_termite_solo.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 2.5)
   }
@@ -146,10 +148,10 @@
         strip.text = element_text(face = "italic", size = 8),
         strip.background = element_blank()
       )
-    ggsave("output/discomp_termite_tandem_ind.pdf",  
+    ggsave(file.path(out_dir, "discomp_termite_tandem_ind.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 2.5)
-    ggsave("output/discomp_termite_tandem_ind.png",  
+    ggsave(file.path(out_dir, "discomp_termite_tandem_ind.png"),
            width = 4, height = 2.5)
   }
   
@@ -187,7 +189,7 @@
                p_norm = norm_p, 
                p_wilcox = wilcox_p)
       
-      write.csv(t_stats_df, "output/discomp_termite_ttest.csv")
+      write.csv(t_stats_df, file.path(out_dir, "discomp_termite_ttest.csv"))
     }
     
     # LM / LMM
@@ -211,7 +213,7 @@
         tidy_anova(r1, "Species/type Comp")
       ) 
       
-      write.csv(anova_results, "output/discomp_termite_anova.csv")
+      write.csv(anova_results, file.path(out_dir, "discomp_termite_anova.csv"))
     }
     
   }
@@ -245,7 +247,7 @@
         strip.background = element_blank()
       )
     
-    ggsave("output/discomp_ant_tandem_ind.pdf",  
+    ggsave(file.path(out_dir, "discomp_ant_tandem_ind.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 7.5)
     
@@ -270,7 +272,7 @@
                       p_norm = norm_p, 
                       p_wilcox = wilcox_p)
       
-      write.csv(t_stats_df, "output/discomp_ant_ttest.csv")
+      write.csv(t_stats_df, file.path(out_dir, "discomp_ant_ttest.csv"))
     }
   }
 }
@@ -422,12 +424,12 @@
               strip.placement = "outside",
               strip.background = element_blank()) 
       
-      ggsave("output/straightness_index_emp.pdf",  
+      ggsave(file.path(out_dir, "straightness_index_emp.pdf"),
              device = cairo_pdf, family = "Arial",
              width = 5, height = 3.5)
-      ggsave("output/straightness_index_emp.png",  
+      ggsave(file.path(out_dir, "straightness_index_emp.png"),
              width = 5, height = 3.5)
-      ggsave("output/straightness_index_emp.svg",  
+      ggsave(file.path(out_dir, "straightness_index_emp.svg"),
              width = 5, height = 3.5)
       }
     
@@ -452,7 +454,7 @@
                       p_norm = norm_p, 
                       p_wilcox = wilcox_p)
       
-      write.csv(t_stats_df, "output/straightness_emp_ttest.csv")
+      write.csv(t_stats_df, file.path(out_dir, "straightness_emp_ttest.csv"))
     }
   }
   
@@ -470,7 +472,7 @@
         post_direction_change = mean(post_direction_change, na.rm = T) * 180 / pi,
         mean_angle_diff = ante_direction_change/post_direction_change
       ) |> ungroup()
-    write.csv(df_turn, "output/turn_angles.csv", row.names = FALSE)
+    write.csv(df_turn, file.path(out_dir, "turn_angles.csv"), row.names = FALSE)
     
     # plot
     {
@@ -493,10 +495,10 @@
               strip.placement = "outside",
               strip.background = element_blank()) 
       
-      ggsave("output/turn_angle_emp.pdf",  
+      ggsave(file.path(out_dir, "turn_angle_emp.pdf"),
              device = cairo_pdf, family = "Arial",
              width = 5, height = 3.5)
-      ggsave("output/turn_angle_emp.svg",  
+      ggsave(file.path(out_dir, "turn_angle_emp.svg"),
              width = 5, height = 3.5)
     }
       
@@ -520,7 +522,7 @@
                       p_norm = norm_p, 
                       p_wilcox = wilcox_p)
       
-      write.csv(t_stats_df, "output/sinuousity_emp_ttest.csv")
+      write.csv(t_stats_df, file.path(out_dir, "sinuousity_emp_ttest.csv"))
     }
   }
 }
@@ -553,7 +555,7 @@
       labs(x = "Step length (body length)", y = "", fill = "") +
       scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
     
-    ggsave(plot = p, filename = sprintf("output/step_length_distribution_%s.pdf", species_name), 
+    ggsave(plot = p, filename = sprintf(file.path(out_dir, "step_length_distribution_%s.pdf"), species_name),
            device = cairo_pdf, family = "Arial",
            width = 3, height = 3)
     
@@ -573,7 +575,7 @@
       geom_vline(xintercept = cutoff, linetype = 2, alpha= 0.6) +
       labs(x = "Step length (body length)", y = "", fill = "")
       
-    ggsave(plot = p, filename = sprintf("output/step_length_distribution_all_%s.png", species_name), 
+    ggsave(plot = p, filename = sprintf(file.path(out_dir, "step_length_distribution_all_%s.png"), species_name),
            width = 5, height = 8)
   }
   step_dist_plot("Ret_spe")
@@ -613,11 +615,11 @@
         strip.text         = element_text(face = "bold.italic")
       )
     
-   ggsave(plot = p_prop, filename = "output/pause_patterns.pdf", 
+   ggsave(plot = p_prop, filename = file.path(out_dir, "pause_patterns.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 4)
     
-   ggsave(plot = p_prop, filename = "output/pause_patterns.png", 
+   ggsave(plot = p_prop, filename = file.path(out_dir, "pause_patterns.png"),
            width = 4, height = 4)
   }
   
@@ -635,7 +637,7 @@
         prop_asym = n_asym / n_total,
         contrast = (n_FT - n_TF) / n_total, .groups = "drop"
       )
-    write.csv(df_summary, "output/pause_counts.csv", row.names = FALSE)
+    write.csv(df_summary, file.path(out_dir, "pause_counts.csv"), row.names = FALSE)
     
     plot_aug <- list(
       geom_abline(slope = 1, intercept = 0, linetype = "dashed"),
@@ -658,7 +660,7 @@
       facet_wrap(~type) +
       plot_aug
       
-    ggsave(filename = "output/pause_asymmetry_Cop_for.pdf", 
+    ggsave(filename = file.path(out_dir, "pause_asymmetry_Cop_for.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
     
@@ -671,7 +673,7 @@
       facet_wrap(~group) +
       plot_aug
       
-    ggsave(filename = "output/pause_asymmetry_Ret_spe.pdf", 
+    ggsave(filename = file.path(out_dir, "pause_asymmetry_Ret_spe.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
   }
@@ -685,7 +687,7 @@
       summarize(
         mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
       ) |> ungroup()
-    write.csv(df_compare, "output/axis_rotation.csv", row.names = FALSE)
+    write.csv(df_compare, file.path(out_dir, "axis_rotation.csv"), row.names = FALSE)
     
     plot_aug <- list(
       scale_color_viridis_d(option = "D", begin = 0, end = 0.85),
@@ -706,7 +708,7 @@
       facet_wrap(~type) +
       plot_aug
     
-    ggsave(filename = "output/pause_anglechange_Cop_for.pdf", 
+    ggsave(filename = file.path(out_dir, "pause_anglechange_Cop_for.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
     
@@ -717,7 +719,7 @@
       facet_wrap(~type) +
       plot_aug
 
-    ggsave(filename = "output/pause_anglechange_Ret_spe.pdf", 
+    ggsave(filename = file.path(out_dir, "pause_anglechange_Ret_spe.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
   }
@@ -726,7 +728,7 @@
   {
     df_asymmetry <- df_summary |> group_by(species, type) |>
       reframe(tidy(t.test(contrast, mu = 0)))
-    write.csv(df_asymmetry, "output/pause_asymmetry_ttest.csv", row.names = FALSE)
+    write.csv(df_asymmetry, file.path(out_dir, "pause_asymmetry_ttest.csv"), row.names = FALSE)
 
     ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
     if(F){ # skip due to computation time
@@ -823,8 +825,8 @@
       }
       
       df_angle_tests <- bind_rows(lapply(results, function(x) as.data.frame(x$anova)), .id = "group")
-      write.csv(df_angle_tests, "output/angle_anova.csv", row.names = FALSE)
-      output_file <- "output/pause_p_to_a_angle_comp.md"
+      write.csv(df_angle_tests, file.path(out_dir, "angle_anova.csv"), row.names = FALSE)
+      output_file <- file.path(out_dir, "pause_p_to_a_angle_comp.md")
       writeLines(full_text, output_file)
     }
   }
@@ -850,7 +852,7 @@
       strip.background   = element_blank(),
       strip.text         = element_text(face = "bold.italic")
     )
-  ggsave("output/tandem_duration.pdf", 
+  ggsave(file.path(out_dir, "tandem_duration.pdf"),
          device = cairo_pdf, family = "Arial",
          width = 5, height = 3)
 }
