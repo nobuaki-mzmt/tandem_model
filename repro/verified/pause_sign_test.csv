@@ -1,0 +1,5 @@
+"species","context","positive","negative","ties","p"
+"Cop_for","pair",37,0,0,1.45519152283669e-11
+"Ret_spe","pair",37,3,0,1.94650056073443e-08
+"Cop_for","solo",20,0,0,1.9073486328125e-06
+"Ret_spe","solo",40,0,0,1.81898940354586e-12

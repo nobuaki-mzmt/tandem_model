@@ -61,23 +61,20 @@ Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ i
 
 ## Empirical analysis
 
-From the project R console, run `source("code/1_interaction_analysis.R")` for all 60 solos and 77 pairs at the historical cutoff of 0.20 BL per 0.2 s. Both cutoffs remain under consideration. To reproduce the sensitivity analyses, run all four combinations in separate R environments.
+Run the empirical analysis from the project R console. Results are written to `output/empirical/`. The second command compares these results with the independently generated reference tables.
 
 ```r
-for (strict in c(FALSE, TRUE)) {
-  for (threshold in c(0.04, 0.20)) {
-    options(tandem.strict = strict, tandem.cutoff = threshold)
-    source("code/1_interaction_analysis.R", local = new.env())
-  }
-}
-options(tandem.strict = NULL, tandem.cutoff = NULL)
+source("code/1_interaction_analysis.R")
+source("tests/interaction_analysis.R")
 ```
 
-Results go to separate folders such as `output/empirical_strict_0.04/`. Strict selection retains 71 pairs above 75% in range and all solos. Focal pair distances use the standardized tracks and both endpoints of each step. The script reads solo and supplementary summaries from `data_fmt/dis_comp.rda`. The empirical comparisons use all eligible intervals without model warm-up.
+All 60 solos and 77 pairs enter the analysis. Focal pair distances use the standardized tracks and require both endpoints of a step to be within 2 BL. The script reads solo and supplementary summaries from `data_fmt/dis_comp.rda`. Empirical comparisons use all eligible intervals without model warm-up.
 
-Turning angles require two consecutive eligible steps at or above the cutoff for that landmark. The turning ratio is anterior/posterior and the distance ratio is posterior/anterior. In `pause_counts.csv`, FT means only the front moved and TF means only the rear moved. The two-sided test uses one (FT − TF) / total contrast per recording. Only the axis rotation model excludes recordings with fewer than 1% asymmetric intervals. Rotation and mean turning angles are in degrees.
+A pause is a displacement below 0.20 BL per 0.2 s step, equivalent to a speed below 1 BL/s. Turning angles require two consecutive eligible steps at or above the cutoff for that landmark. Angles are in radians. The mean turning angle ratio is anterior/posterior (Figs. S2 and S7). Straightness (Figs. S1 and S6) and distance ratios are posterior/anterior.
 
-The historical transfer entropy section is disabled by default. Its cached results have not been validated for these selections.
+In `pause_counts.csv`, FT means only the front moved and TF means only the rear moved. The two-sided t-test uses one (FT − TF) / total contrast per recording. The exact two-sided sign test in `pause_sign_test.csv` compares positive and negative contrasts, reporting ties separately. Only the axis rotation model excludes recordings with fewer than 1% asymmetric intervals.
+
+Transfer entropy remains a main analysis pending separate review. The current run leaves the historical TE code and cached results disabled by default.
 
 ## Check trajectory preparation
 
@@ -93,7 +90,6 @@ From the project R console, run `source("tests/source.R")` to compare all 137 re
 | `interval` | Both endpoints of the step ending here are valid |
 | `scored` | Current and ten preceding frames are valid, giving a two-second warm-up |
 | `scored_interval` | Both endpoints of the step are scored |
-| `strict` | More than 75% of the recording's frames are valid |
 
 ## Citation
 
