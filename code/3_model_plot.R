@@ -1,6 +1,6 @@
 # ============================================================
 # 3_model_plot.R
-# Input:  data_raw/, data_fmt/stan_traj/, data_fmt/dis_comp.rda
+# Input:  data_fmt/stan_traj/, output/model_fit/sim_model_fit.rda
 # Output: data_fmt/sim_res/
 #
 # Notes:  Main calculation will be performed by 2_model_simple.cpp
@@ -19,10 +19,7 @@
   library(Rcpp)
   source("code/source.R")
   sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
-  global_lambda <- 0.38
-  
-  load("data_fmt/sim_model_fit.rda")
-  load("data_fmt/dis_comp.rda")
+  load("output/model_fit/sim_model_fit.rda")
 }
 
 # dis_ratio comparison ----
@@ -70,10 +67,8 @@
     
     df_stat <- rbind(
       df_plot |> mutate(data = "model") |> dplyr::select(species = focal_species, type, data, dis_ratio, name),
-      df_pair |> mutate(data = "emp", type = "tandem") |> filter(species %in% c("Cop_for" ,"Ret_spe")) |>
-        dplyr::select(species, type, data, dis_ratio, name),
-      df_solo |> mutate(data = "emp", type = "solo", dis_ratio = tip_dis_total/head_dis_total ) |> 
-        dplyr::select(species, type, data, dis_ratio, name = video)
+      df_plot |> dplyr::select(species = focal_species, type, dis_ratio = empirical_dis_ratio, name) |>
+        mutate(data = "emp")
     )
     
     ggplot(df_stat, aes(x = data, y = dis_ratio, col = data)) +
@@ -95,7 +90,7 @@
   }
 }
  
-# get follower trajectory when lambda = 0.38 ----
+# get follower trajectory at the rounded mean of individual optima ----
 {
   df <- data_prep()
   name_list <- unique(df$name)
