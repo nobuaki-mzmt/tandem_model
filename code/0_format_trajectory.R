@@ -50,14 +50,16 @@
     df_sum <- df_tra_scaled %>% 
       group_by(name) %>%
       mutate(
-        total_time  = max(time) + 0.2,
+        total_time  = n() * 0.2,
+        valid_step = dis_scaled < tandem_thresh & lag(dis_scaled < tandem_thresh, default = FALSE) &
+          abs(time - lag(time) - 0.2) < 1e-6,
         tandem_time = sum(dis_scaled < tandem_thresh) * 0.2
       ) %>% ungroup() %>%
       filter(dis_scaled < tandem_thresh) %>%
       group_by(name) %>%
       summarise(
-        leader_dis_total = sum(leader_step, na.rm = T),
-        follower_dis_total = sum(follower_step, na.rm = T),
+        leader_dis_total = sum(leader_step[valid_step], na.rm = T),
+        follower_dis_total = sum(follower_step[valid_step], na.rm = T),
         total_time = first(total_time),
         tandem_time = first(tandem_time),
         species = first(species),
