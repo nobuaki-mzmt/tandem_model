@@ -27,7 +27,7 @@ compare_recording <- function(df_path, df_info) {
   stopifnot(identical(df_one$x1, df_path$u), identical(df_one$y1, df_path$v))
   stopifnot(identical(df_one$tandem, mask$valid), identical(df_one$bout, mask$bout), identical(df_one$interval, mask$valid & ref$prior(mask$valid)))
   stopifnot(identical(df_one$scored, mask$keep), identical(df_one$scored_interval, mask$use))
-  stopifnot(all(df_one$strict == df_meta$strict[match(df_info$id, df_meta$id)]))
+  stopifnot(sum(df_one$scored_interval) == df_meta$intervals[match(df_info$id, df_meta$id)])
   df_info$id
 }
 ids <- unlist(lapply(ref$study_files("."), ref$read_study, fun = compare_recording), use.names = FALSE)

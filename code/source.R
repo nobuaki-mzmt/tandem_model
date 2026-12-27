@@ -3,6 +3,7 @@ wrap_angle <- function(x) ((x + pi) %% (2 * pi)) - pi
 
 species_labels <- c(Ret_spe = "R. speratus", Cop_for = "C. formosanus", Cop_ges = "C. gestroi", Dia_sp = "D. indicum", Tem_rug = "T. rugatulus")
 species_level <- names(species_labels)
+pause_cutoff <- 0.20
 species_color <- c(Cop_for = "#003366", Ret_spe = "#E66100")
 all_label <- c(species_labels, tandem = "tandem", solo = "solo")
 
@@ -34,7 +35,6 @@ prepare_recording <- function(df_one, solo) {
   age <- frame - cummax(ifelse(start, frame, 0L))
   df_one$scored <- valid & age >= 10L
   df_one$scored_interval <- df_one$scored & previous(df_one$scored)
-  df_one$strict <- mean(valid) > 0.75
   df_one
 }
 

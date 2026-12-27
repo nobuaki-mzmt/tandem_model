@@ -1,7 +1,7 @@
 # ============================================================
 # 1_interaction_analysis.R
 # Input:  data_fmt/stan_traj, data_fmt/dis_comp.rda
-# Output: output/empirical_<cohort>_<cutoff>/
+# Output: output/empirical/
 # Notes:  produces plots and perform stat analysis for all empirical analysis
 # ============================================================
 
@@ -22,16 +22,13 @@
   library(ggridges)
   library(progressr)
   source("code/source.R")
-  strict_only <- getOption("tandem.strict", FALSE)
-  cutoff <- getOption("tandem.cutoff", 0.20)
-  stopifnot(is.logical(strict_only), length(strict_only) == 1, !is.na(strict_only), length(cutoff) == 1, cutoff %in% c(0.04, 0.20))
-  out_dir <- file.path("output", sprintf("empirical_%s_%.2f", if (strict_only) "strict" else "all", cutoff))
+  cutoff <- pause_cutoff
+  out_dir <- file.path("output", "empirical")
   if (!dir.exists(out_dir)) dir.create(out_dir, recursive = TRUE)
   set.seed(261226)
 
   # trajectory read and scale by body length
-  df_tra <- data_prep() |> as_tibble() |> rename(species = focal_species) |>
-    filter(!strict_only | strict)
+  df_tra <- data_prep() |> as_tibble() |> rename(species = focal_species)
 }
 
 # Overall distance ratio analysis ----
@@ -55,8 +52,7 @@
       theme(
         axis.text.x = element_text(face = "italic", angle = 45, hjust = 1),
         aspect.ratio = 3/4
-      ) +
-      geom_hline(yintercept = 0.75, linetype = 2)
+      )
   }
   
   # tandem main distance comp
@@ -180,8 +176,6 @@
           .groups = "drop"
         ) %>%
         unnest(t_results) %>%
-        mutate(norm_p = round(norm_p, 4),
-               wilcox_p = round(wilcox_p, 4)) |>
         dplyr::select(species, type, 
                t_stat = statistic, 
                df = parameter, 
@@ -262,9 +256,6 @@
           .groups = "drop"
         ) %>%
         unnest(t_results) %>%
-        mutate(p.value = round(p.value, 4),
-               norm_p = round(norm_p, 4), 
-               wilcox_p = round(wilcox_p, 4)) |>
         dplyr::select(species, 
                       t_stat = statistic, 
                       df = parameter, 
@@ -326,7 +317,7 @@
     df_tra <- df_tra %>%
       mutate(p_to_a_angle = if_else(partner_dis > 0, atan2(y0 - y1, x0 - x1), NA_real_),
              p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
-             p_to_a_angle_change_deg = if_else(interval, abs(p_to_a_angle_change) * 180 / pi, NA_real_)) |>
+             p_to_a_angle_change_rad = if_else(interval, abs(p_to_a_angle_change), NA_real_)) |>
       ungroup()
   }
   
@@ -444,9 +435,6 @@
           .groups = "drop"
         ) %>%
         unnest(t_results) %>%
-        mutate(p.value = round(p.value, 4),
-               norm_p = round(norm_p, 4), 
-               wilcox_p = round(wilcox_p, 4)) |>
         dplyr::select(species, type, 
                       t_stat = statistic, 
                       df = parameter, 
@@ -468,8 +456,8 @@
         post_step >= cutoff & lead(post_step) >= cutoff, abs(post_direction_change), NA_real_)
     ) |>
       group_by(name, species, type, group, study) |> summarise(
-        ante_direction_change = mean(ante_direction_change, na.rm = T) * 180 / pi,
-        post_direction_change = mean(post_direction_change, na.rm = T) * 180 / pi,
+        ante_direction_change = mean(ante_direction_change, na.rm = T),
+        post_direction_change = mean(post_direction_change, na.rm = T),
         mean_angle_diff = ante_direction_change/post_direction_change
       ) |> ungroup()
     write.csv(df_turn, file.path(out_dir, "turn_angles.csv"), row.names = FALSE)
@@ -513,8 +501,6 @@
           .groups = "drop"
         ) %>%
         unnest(t_results) %>%
-        mutate(norm_p = round(norm_p, 4),
-               wilcox_p = round(wilcox_p, 4)) |>
         dplyr::select(species, type, 
                       t_stat = statistic, 
                       df = parameter, 
@@ -685,7 +671,7 @@
     df_compare <- df_pause %>% filter(!(name %in% remove_list)) |>
       group_by(name, species, study, type, group, state) %>%
       summarize(
-        mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
+        mean_p_to_a_angle_change_rad = mean(p_to_a_angle_change_rad, na.rm = T)
       ) |> ungroup()
     write.csv(df_compare, file.path(out_dir, "axis_rotation.csv"), row.names = FALSE)
     
@@ -698,11 +684,11 @@
             strip.placement = "outside",
             strip.background = element_blank()),
         labs(x = "Pause pattern",
-             y = "Post-ante angle change (degrees)")
+             y = "Post-ante angle change (rad)")
     )
     
     ggplot(df_compare |> filter(species == "Cop_for"),
-           aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
+           aes(x = state, y = mean_p_to_a_angle_change_rad, col= state)) +
       geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
       stat_summary()+
       facet_wrap(~type) +
@@ -713,7 +699,7 @@
            width = 4, height = 3)
     
     ggplot(df_compare |> filter( species == "Ret_spe"),
-           aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
+           aes(x = state, y = mean_p_to_a_angle_change_rad, col= state)) +
       geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
       stat_summary()+
       facet_wrap(~type) +
@@ -729,6 +715,12 @@
     df_asymmetry <- df_summary |> group_by(species, type) |>
       reframe(tidy(t.test(contrast, mu = 0)))
     write.csv(df_asymmetry, file.path(out_dir, "pause_asymmetry_ttest.csv"), row.names = FALSE)
+
+    df_sign <- df_summary |> group_by(species, type) |>
+      summarise(positive = sum(contrast > 0), negative = sum(contrast < 0), ties = sum(contrast == 0),
+                p = if (positive + negative > 0) binom.test(positive, positive + negative, p = 0.5)$p.value else NA_real_,
+                .groups = "drop")
+    write.csv(df_sign, file.path(out_dir, "pause_sign_test.csv"), row.names = FALSE)
 
     ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
     if(F){ # skip due to computation time
@@ -793,7 +785,7 @@
         
         df_sub <- df_compare[df_compare$group == i_g, ]
         
-        r <- lmer(mean_p_to_a_angle_change_deg ~ state + (1|name), 
+        r <- lmer(mean_p_to_a_angle_change_rad ~ state + (1|name),
                   data = df_sub)
         
         r1 <- summary(r)
