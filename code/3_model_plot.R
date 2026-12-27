@@ -289,8 +289,8 @@
       geom_histogram(aes(y = after_stat(ncount), fill = focal_species), 
                      binwidth = 0.05, boundary = 0, color = "white", linewidth = 0.2) +
       facet_grid(focal_species~type, labeller = as_labeller(all_label), switch = "both") +
-      scale_x_continuous(breaks = seq(0, 2, 0.5)) +
-      coord_cartesian(xlim = c(0, 2.5))+
+      scale_x_continuous(breaks = seq(0, 3, 0.5)) +
+      coord_cartesian(xlim = c(0, 3))+
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
       geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
