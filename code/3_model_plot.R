@@ -1,7 +1,7 @@
 # ============================================================
 # 3_model_plot.R
 # Input:  data_fmt/stan_traj/, output/model_fit/sim_model_fit.rda
-# Output: data_fmt/sim_res/
+# Output: output/model_analysis/
 #
 # Notes:  Main calculation will be performed by 2_model_simple.cpp
 #         
@@ -20,6 +20,8 @@
   source("code/source.R")
   sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
   load("output/model_fit/sim_model_fit.rda")
+  out_dir <- "output/model_analysis"
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 }
 
 # dis_ratio comparison ----
@@ -37,7 +39,7 @@
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
       geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-      labs(x = "Follower / Leader",
+      labs(x = "Posterior / Anterior",
            y = "Scaled count") +#, title = "within 2 body length") +
       theme_bw(base_size = 7) +
       theme(aspect.ratio = 2/3,
@@ -46,7 +48,7 @@
             strip.text = element_text(face = "italic", size = 8),
             strip.background = element_blank())  
     
-  ggsave("output/modelanalysis_dis_ratio.pdf",  
+  ggsave(file.path(out_dir, "modelanalysis_dis_ratio.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 4)
   
@@ -55,6 +57,9 @@
     results <- df_plot %>%
       group_by(focal_species, type) %>%
       summarize(
+        n = n(), estimate = mean(dis_ratio),
+        conf.low = t.test(dis_ratio, mu = 1)$conf.int[1],
+        conf.high = t.test(dis_ratio, mu = 1)$conf.int[2],
         parameter = (t.test(dis_ratio, mu = 1))$parameter,
         stat = (t.test(dis_ratio, mu = 1))$stat,
         P = (t.test(dis_ratio, mu = 1))$p.value,
@@ -63,7 +68,7 @@
         .groups = "drop"
       )
     
-    write.csv(results, "output/modelanalysis_dis_ratio_ttest.csv")
+    write.csv(results, file.path(out_dir, "modelanalysis_dis_ratio_ttest.csv"))
     
     df_stat <- rbind(
       df_plot |> mutate(data = "model") |> dplyr::select(species = focal_species, type, data, dis_ratio, name),
@@ -77,16 +82,20 @@
     df_stat <- df_stat |> group_by(name) |>
       pivot_wider(values_from = dis_ratio, names_from = data)
     
+    write.csv(df_stat, file.path(out_dir, "distance_ratios.csv"), row.names = FALSE)
     results <- df_stat %>%
       group_by(species, type) %>%
       summarize(
+        n = n(), estimate = mean(model - emp),
+        conf.low = t.test(model, emp, paired = T)$conf.int[1],
+        conf.high = t.test(model, emp, paired = T)$conf.int[2],
         parameter = (t.test(model, emp, paired = T))$parameter,
         stat = (t.test(model, emp, paired = T))$stat,
         P = (t.test(model, emp, paired = T))$p.value,
         .groups = "drop"
       )
     
-    write.csv(results, "output/modelanalysis_model-emp_disratio_ttest.csv")
+    write.csv(results, file.path(out_dir, "modelanalysis_model-emp_disratio_ttest.csv"))
   }
 }
  
@@ -161,6 +170,7 @@
     mutate(mod_straightness_ratio = model_post_straightness / ante_straightness,
            emp_straightness_ratio = post_straightness / ante_straightness)
   
+  write.csv(df_straight, file.path(out_dir, "straight_ratios.csv"), row.names = FALSE)
   # plot
   {
     ggplot(df_straight, aes(x = mod_straightness_ratio)) +
@@ -183,10 +193,10 @@
             strip.placement = "outside",
             strip.background = element_blank()) 
     
-    ggsave("output/straightness_index_model.pdf",  
+    ggsave(file.path(out_dir, "straightness_index_model.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 5, height = 3.5)
-    ggsave("output/straightness_index_model.svg",  
+    ggsave(file.path(out_dir, "straightness_index_model.svg"),
            width = 5, height = 3.5)
     }
   
@@ -202,13 +212,14 @@
       ) %>%
       unnest(t_results) %>%
       dplyr::select(focal_species, type, 
-                    t_stat = statistic, 
+                    estimate, conf.low, conf.high,
+                    t_stat = statistic,
                     df = parameter, 
                     p_t = p.value,
                     p_norm = norm_p, 
                     p_wilcox = wilcox_p)
     
-    write.csv(t_stats_df, "output/straightness_model_ttest.csv")
+    write.csv(t_stats_df, file.path(out_dir, "straightness_model_ttest.csv"))
     
     t_stats_df <- df_straight %>%
       group_by(focal_species, type) %>%
@@ -218,15 +229,14 @@
         .groups = "drop"
       ) %>%
       unnest(t_results) %>%
-      mutate(p.value = round(p.value, 4),
-             wilcox_p = round(wilcox_p, 4)) |>
       dplyr::select(focal_species, type, 
-                    t_stat = statistic, 
+                    estimate, conf.low, conf.high,
+                    t_stat = statistic,
                     df = parameter, 
                     p_t = p.value,
                     p_wilcox = wilcox_p)
     
-    write.csv(t_stats_df, "output/straightness-emp-comp.csv")
+    write.csv(t_stats_df, file.path(out_dir, "straightness-emp-comp.csv"))
   }
   
 }
@@ -272,6 +282,7 @@
       
     )
   
+  write.csv(df_turn, file.path(out_dir, "turn_ratios.csv"), row.names = FALSE)
   # plot
   {
     ggplot(df_turn, aes(x = mean_angle_diff)) +
@@ -283,7 +294,7 @@
       scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
       scale_fill_manual(values = species_color) +
       geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-      labs(x = "Mean turning angle ratio (anterior/posterior)", y = "Scaled count") +
+      labs(x = "Mean absolute turning angle ratio (anterior/posterior)", y = "Scaled count") +
       theme_bw(base_size = 7) +
       theme(aspect.ratio = 2/3,
             legend.position = "none",
@@ -293,10 +304,10 @@
             strip.placement = "outside",
             strip.background = element_blank()) 
     
-    ggsave("output/turn_angle_model.pdf",  
+    ggsave(file.path(out_dir, "turn_angle_model.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 5, height = 3.5)
-    ggsave("output/turn_angle_model.svg",  
+    ggsave(file.path(out_dir, "turn_angle_model.svg"),
            width = 5, height = 3.5)
   }
   
@@ -312,13 +323,14 @@
       ) %>%
       unnest(t_results) %>%
       dplyr::select(focal_species, type, 
-                    t_stat = statistic, 
+                    estimate, conf.low, conf.high,
+                    t_stat = statistic,
                     df = parameter, 
                     p_t = p.value,
                     p_norm = norm_p, 
                     p_wilcox = wilcox_p)
     
-    write.csv(t_stats_df, "output/sinuousity_model_ttest.csv")
+    write.csv(t_stats_df, file.path(out_dir, "sinuousity_model_ttest.csv"))
     
     t_stats_df <- df_turn %>%
       group_by(focal_species, type) %>%
@@ -328,15 +340,14 @@
         .groups = "drop"
       ) %>%
       unnest(t_results) %>%
-      mutate(p.value = round(p.value, 4),
-             wilcox_p = round(wilcox_p, 4)) |>
       dplyr::select(focal_species, type, 
-                    t_stat = statistic, 
+                    estimate, conf.low, conf.high,
+                    t_stat = statistic,
                     df = parameter, 
                     p_t = p.value,
                     p_wilcox = wilcox_p)
     
-    write.csv(t_stats_df, "output/sinuousity_model-emp-comp.csv")
+    write.csv(t_stats_df, file.path(out_dir, "sinuousity_model-emp-comp.csv"))
     
   }
 }
@@ -370,17 +381,17 @@
     labs(x = "Step length (body length)", y = "", fill = "") +
     scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
   
-  ggsave(filename = "output/step_length_distribution_model.pdf", 
+  ggsave(filename = file.path(out_dir, "step_length_distribution_model.pdf"),
          device = cairo_pdf, family = "Arial",
          width = 4, height = 4)
   
-  ggsave(filename = "output/step_length_distribution_model.svg", 
+  ggsave(filename = file.path(out_dir, "step_length_distribution_model.svg"),
          width = 4, height = 4)
 }
 
 # pause prop ----
 {
-  df_prop <- df_model |>
+  df_pause <- df_model |>
     mutate( ante_pause = ante_step < pause_cutoff,
             post_pause = post_step_model < pause_cutoff) |>
     filter(!is.na(ante_pause) & !is.na(post_pause)) |>
@@ -392,13 +403,15 @@
         ante_pause  &  post_pause ~ "TT" 
       ),
       state = factor(state, levels = c("FF", "TF", "FT", "TT"))
-    ) |>
+    )
+
+  df_prop <- df_pause |>
     count(focal_species, type, state) |>
     group_by(focal_species, type) |>
     mutate(prop = n / sum(n)) |>
     ungroup()
   
-  ggplot(df_prop, aes(x = state, y = prop, fill = state)) +
+  p_prop <- ggplot(df_prop, aes(x = state, y = prop, fill = state)) +
     geom_col(width = 0.7) +
     geom_text(aes(label = scales::percent(prop, accuracy = 0.1)),
               vjust = -0.4, size = 3) +
@@ -422,6 +435,36 @@
       strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
       strip.text.x.bottom = element_text(face = "plain", size = 8),
     )
+  ggsave(file.path(out_dir, "pause_patterns.pdf"), plot = p_prop,
+         device = cairo_pdf, family = "Arial", width = 4, height = 4)
+  write.csv(df_prop, file.path(out_dir, "pause_proportions.csv"), row.names = FALSE)
+
+  df_summary <- df_pause |>
+    group_by(name, focal_species, type) |>
+    summarise(
+      n_total = n(),
+      n_FF = sum(state == "FF"), n_FT = sum(state == "FT"),
+      n_TF = sum(state == "TF"), n_TT = sum(state == "TT"),
+      contrast = (n_FT - n_TF) / n_total,
+      empirical = (sum(!ante_pause & post_step_emp < pause_cutoff) -
+                   sum(ante_pause & post_step_emp >= pause_cutoff)) / n_total,
+      .groups = "drop"
+    )
+  write.csv(df_summary, file.path(out_dir, "pause_counts.csv"), row.names = FALSE)
+
+  df_asymmetry <- df_summary |> group_by(focal_species, type) |>
+    reframe(tidy(t.test(contrast, mu = 0)))
+  write.csv(df_asymmetry, file.path(out_dir, "pause_asymmetry_ttest.csv"), row.names = FALSE)
+
+  df_sign <- df_summary |> group_by(focal_species, type) |>
+    summarise(positive = sum(contrast > 0), negative = sum(contrast < 0), ties = sum(contrast == 0),
+              p = if (positive + negative > 0) binom.test(positive, positive + negative, p = 0.5)$p.value else NA_real_,
+              .groups = "drop")
+  write.csv(df_sign, file.path(out_dir, "pause_sign_test.csv"), row.names = FALSE)
+
+  df_comparison <- df_summary |> group_by(focal_species, type) |>
+    reframe(tidy(t.test(contrast, empirical, paired = TRUE)))
+  write.csv(df_comparison, file.path(out_dir, "pause_model-emp-comp.csv"), row.names = FALSE)
 }
 
 # orientation ----
@@ -461,10 +504,10 @@
           strip.text = element_text(face = "italic", size = 8),
           strip.background = element_blank())
   
-  ggsave(filename = "output/model_orientation.pdf", 
+  ggsave(filename = file.path(out_dir, "model_orientation.pdf"),
          device = cairo_pdf, family = "Arial",
          width = 4, height = 2)    
-  ggsave(filename = "output/model_orientation.svg", 
+  ggsave(filename = file.path(out_dir, "model_orientation.svg"),
          width = 4, height = 2)    
 }
 
