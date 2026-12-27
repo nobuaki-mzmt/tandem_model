@@ -1,16 +1,17 @@
 # ============================================================
 # 4_trajectory_example.R
-# Input:  data_fmt/stan_traj
-# Output: trajectory_visualization/
+# Input:  data_fmt/stan_traj/, output/model_fit/sim_model_fit.rda
+# Output: trajectory_visualization/, output/
 # Jobs:   produce csv files for trajectory visualization + output trajectory
 # ============================================================
 
 # library ----
 {
   library(ggplot2)
-  library(arrow)
   library(Rcpp)
   library(tidyverse)
+  load("output/model_fit/sim_model_fit.rda")
+  dir.create("trajectory_visualization", showWarnings = FALSE)
   sourceCpp("code/2_model_simple.cpp", rebuild = TRUE,showOutput = TRUE,
             verbose = TRUE)
 }
@@ -83,12 +84,8 @@
   
   # model fitting
   df_L <- df_temp %>% dplyr::select(x0, y0)
-  df_list <- get_xF(as.matrix(df_L, ncol = 2),
-                    lambda = 0.19, 
-                    alpha  = 0.45, 
-                    mu     = 0.45)
+  df_list <- get_xF(as.matrix(df_L), lambda = global_lambda)
   df_F <- data.frame(df_list$xF)
-  df_P <- df_list$xP
   
   ggplot() +
     geom_path(data = df_L[r_min:r_max,], aes(x = x0, y = y0, color = "L")) +
@@ -109,15 +106,10 @@
 # Single termite empirical ----
 {
   # data preparation
-  df <- arrow::read_feather("data_raw/solo/Cop_for_df.feather")
+  load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda")
   video_name <- "Cop_for_F_220522_01"
-  df_temp <- df %>% dplyr::filter(frame %% 6 == 0 & video == video_name) %>% 
-    mutate(time = frame/30) %>%
-    mutate(
-      x0 = Head_x, y0 = Head_y, x1 = Tip_x, y1 = Tip_y
-    ) 
-  
-  shift_v <- 2010  
+  df_temp <- df_tra %>% filter(name == video_name)
+
   shift_v <- 3010  
   r_min <- 1020 + shift_v
   r_max <- 1070 + shift_v
@@ -140,7 +132,7 @@
         x = x * scale_invert,
         y = y * scale_invert
       ) %>% select(
-        video_id = video, time_sec, id = id, x, y) %>% 
+        video_id = name, time_sec, id, x, y) %>%
       arrange(video_id, id, time_sec)
     
     file_name <- sprintf("trajectory_visualization/%s.csv", video_name)
@@ -148,19 +140,9 @@
   }
   
   # model fitting
-  load("data_fmt/best_param.rda")
-  best_param <- df_param %>% group_by(species, type) %>%
-    summarise(RMSE = min(RMSE), alpha = first(alpha), lambda = first(lambda),  mu = first(mu)) %>%
-    filter(species == "Cop_for", type == "solo")
-  
-  
   df_L <- df_temp %>% select(x0, y0)
-  df_list <- get_xF(as.matrix(df_L, ncol = 2),
-                    alpha  = best_param$alpha, 
-                    lambda = best_param$lambda, 
-                    mu     = best_param$mu)
+  df_list <- get_xF(as.matrix(df_L), lambda = global_lambda)
   df_F <- data.frame(df_list$xF)
-  df_P <- df_list$xP
   
   plot(sqrt(apply((df_L - df_F)^2,1,sum)))
   
