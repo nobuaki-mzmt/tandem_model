@@ -1,5 +1,5 @@
 # ============================================================
-# distance_comp.R
+# 0_format_trajectory.R
 # Input:  data_raw/
 # Output: data_fmt/stan_traj, data_fmt/dis_comp.rda
 # Notes:  format all trajectory data
@@ -10,7 +10,7 @@
   library(dplyr)
   library(purrr)
   library(stringr)
-  source("code/source.R")
+  source("code/0_source.R")
   tandem_thresh <- 2 # two body length
 }
 

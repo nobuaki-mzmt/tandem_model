@@ -1,9 +1,9 @@
 # ============================================================
-# model.R
+# 3_model_plot.R
 # Input:  data_raw/, data_fmt/stan_traj/, data_fmt/dis_comp.rda
 # Output: data_fmt/sim_res/
 #
-# Notes:  Main calculation will be performed by model_simple.cpp
+# Notes:  Main calculation will be performed by 2_model_simple.cpp
 #         
 # ============================================================
 
@@ -17,8 +17,8 @@
   library(viridis)
   library(pbapply)
   library(Rcpp)
-  source("code/source.R")
-  sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+  source("code/0_source.R")
+  sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
   global_lambda <- 0.38
   
   load("data_fmt/sim_model_fit.rda")

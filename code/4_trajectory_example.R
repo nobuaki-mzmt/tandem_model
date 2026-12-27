@@ -1,5 +1,5 @@
 # ============================================================
-# trajectory_example.R
+# 4_trajectory_example.R
 # Input:  data_fmt/stan_traj
 # Output: trajectory_visualization/
 # Jobs:   produce csv files for trajectory visualization + output trajectory
@@ -11,7 +11,7 @@
   library(arrow)
   library(Rcpp)
   library(tidyverse)
-  sourceCpp("code/model.cpp", rebuild = TRUE,showOutput = TRUE,
+  sourceCpp("code/2_model_simple.cpp", rebuild = TRUE,showOutput = TRUE,
             verbose = TRUE)
 }
 

@@ -1,9 +1,9 @@
 # ============================================================
-# model_fit.R
+# 2_model_fit.R
 # Input:  data_fmt/stan_traj/
 # Output: data_fmt/sim_model_fit.rda/
 #
-# Notes:  Main calculation will be performed by model_simple.cpp       
+# Notes:  Main calculation will be performed by 2_model_simple.cpp
 # ============================================================
 
 # Dependencies ----
@@ -15,9 +15,9 @@
   library(patchwork)
   library(pbapply)
   library(Rcpp)
-  source("code/source.R")
+  source("code/0_source.R")
   
-  sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+  sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
 }
 
 # Model fitting ----

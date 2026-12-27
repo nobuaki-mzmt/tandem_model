@@ -1,5 +1,5 @@
 # ============================================================
-# interaction_analysis.R
+# 1_interaction_analysis.R
 # Input:  data_fmt/stan_traj, data_fmt/dis_comp.rda
 # Output: output, data_fmt/te_results.rda
 # Notes:  produces plots and perform stat analysis for all empirical analysis
@@ -21,7 +21,7 @@
   library(ggplot2)
   library(ggridges)
   library(progressr)
-  source("code/source.R")
+  source("code/0_source.R")
 }
 
 # Overall distance ratio analysis ----
