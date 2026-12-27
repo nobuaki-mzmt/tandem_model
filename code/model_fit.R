@@ -8,6 +8,13 @@
 
 # Dependencies ----
 {
+  library(dplyr)
+  library(tidyr)
+  library(broom)
+  library(ggplot2)
+  library(patchwork)
+  library(pbapply)
+  library(Rcpp)
   source("code/source.R")
   
   sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)

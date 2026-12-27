@@ -7,7 +7,10 @@
 
 # Prep ----
 {
-  source("code/source.r")
+  library(dplyr)
+  library(purrr)
+  library(stringr)
+  source("code/source.R")
   tandem_thresh <- 2 # two body length
 }
 

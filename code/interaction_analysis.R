@@ -7,6 +7,20 @@
 
 # prep ----
 {
+  library(data.table)
+  library(dplyr)
+  library(tidyr)
+  library(purrr)
+  library(stringr)
+  library(broom)
+  library(slider)
+  library(RTransferEntropy)
+  library(lme4)
+  library(car)
+  library(multcomp)
+  library(ggplot2)
+  library(ggridges)
+  library(progressr)
   source("code/source.R")
 }
 

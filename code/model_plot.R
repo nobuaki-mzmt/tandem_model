@@ -9,6 +9,14 @@
 
 # Dependencies ----
 {
+  library(dplyr)
+  library(tidyr)
+  library(broom)
+  library(slider)
+  library(ggplot2)
+  library(viridis)
+  library(pbapply)
+  library(Rcpp)
   source("code/source.R")
   sourceCpp("code/model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
   global_lambda <- 0.38
