@@ -1,4 +1,4 @@
-source("code/0_source.R")
+source("code/source.R")
 
 df_test <- data.frame(name = "test", time = (0:24) / 5, x0 = 0, y0 = 0, x1 = 1, y1 = 0)
 df_test$x1[13] <- 2

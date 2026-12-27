@@ -15,7 +15,7 @@
   library(patchwork)
   library(pbapply)
   library(Rcpp)
-  source("code/0_source.R")
+  source("code/source.R")
   
   sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
 }

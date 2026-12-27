@@ -33,7 +33,7 @@ Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ i
 
 - `README.md`: this file
 - [code](./code): R and C++ scripts for trajectory simulation and analysis.
-  - `0_source.R`: shared labels, geometry and trajectory preparation. Each analysis script loads its own packages.
+  - `source.R`: shared labels, geometry and trajectory preparation. Each analysis script loads its own packages.
   - `0_format_trajectory.R`: R scripts for formatting all trajectories.
   - `1_interaction_analysis.R`: R scripts for empirical comparison of movement trajectories.
   - `2_model_fit.R`: R scripts for model fitting and simulations.
@@ -63,7 +63,7 @@ Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ i
 
 From the project R console, run `source("tests/source.R")` to compare all 137 recordings with the verified implementation. This check reads the standardized files and writes no outputs.
 
-`data_prep()` in `code/0_source.R` returns one row per frame, with coordinates in mean body lengths (BL). Group by `name` before calculating lags or leads. Each recording is sorted by time at 0.2 s intervals.
+`data_prep()` in `code/source.R` returns one row per frame, with coordinates in mean body lengths (BL). Group by `name` before calculating lags or leads. Each recording is sorted by time at 0.2 s intervals.
 
 | Column | Meaning |
 |---|---|

@@ -10,7 +10,7 @@
   library(dplyr)
   library(purrr)
   library(stringr)
-  source("code/0_source.R")
+  source("code/source.R")
   tandem_thresh <- 2 # two body length
 }
 
