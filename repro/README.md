@@ -4,7 +4,7 @@ December 26, 2026. Companion to nobuaki-mzmt/tandem_model at e0622c7e70f9ec55610
 
 ## Reproduce on Windows
 
-Run the commands below from the repository root in PowerShell. Use R 4.5.2 with renv installed in the user library. The root renv.lock describes the older workflow. To restore revision.lock separately, choose an unused sibling directory.
+Run the commands below from the repository root in PowerShell. Use R 4.5.2 with renv installed in the user library. The [root setup](../README.md#reproduce-the-revised-analysis) covers both workflows. The optional revision.lock pins the same 74 versions needed here. For this smaller environment, choose an unused sibling directory.
 
 ~~~powershell
 $r = "C:/Program Files/R/R-4.5.2/bin/Rscript.exe"
