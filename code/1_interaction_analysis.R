@@ -1,7 +1,7 @@
 # ============================================================
 # 1_interaction_analysis.R
 # Input:  data_fmt/stan_traj, data_fmt/dis_comp.rda
-# Output: output, data_fmt/te_results.rda
+# Output: output/
 # Notes:  produces plots and perform stat analysis for all empirical analysis
 # ============================================================
 
@@ -22,6 +22,14 @@
   library(ggridges)
   library(progressr)
   source("code/source.R")
+  strict_only <- getOption("tandem.strict", FALSE)
+  cutoff <- getOption("tandem.cutoff", 0.20)
+  stopifnot(is.logical(strict_only), length(strict_only) == 1, !is.na(strict_only), length(cutoff) == 1, cutoff %in% c(0.04, 0.20))
+  set.seed(261226)
+
+  # trajectory read and scale by body length
+  df_tra <- data_prep() |> as_tibble() |> rename(species = focal_species) |>
+    filter(!strict_only | strict)
 }
 
 # Overall distance ratio analysis ----
@@ -51,8 +59,12 @@
   
   # tandem main distance comp
   {
-    df_pair <- df_pair %>% filter(species %in% c("Cop_for", "Ret_spe"))  |>
-      filter(tandem_prop > 0.75)
+    df_pair <- df_tra |> filter(type == "tandem") |>
+      group_by(name, species, study) |>
+      summarise(dis_ratio = sum(euclid(x1, y1, lag(x1), lag(y1))[interval]) /
+                            sum(euclid(x0, y0, lag(x0), lag(y0))[interval]),
+                tandem_prop = mean(tandem), .groups = "drop")
+    write.csv(df_pair, "output/pair_distances.csv", row.names = FALSE)
     
     ggplot(df_pair, aes(x = dis_ratio)) +
       geom_histogram(
@@ -114,7 +126,8 @@
       "leader" = "Leader",
       "follower" = "Follower"
     )
-    df_tandem_ind <- df_tandem_ind |> mutate(dis_ratio = tip_dis_total/head_dis_total)
+    df_tandem_ind <- df_tandem_ind |> mutate(dis_ratio = tip_dis_total/head_dis_total,
+                                              species = sub("_(leader|follower)$", "", species))
     ggplot(df_tandem_ind, aes(x = dis_ratio)) +
       geom_histogram(
         aes(y = after_stat(ncount), fill = species), 
@@ -159,14 +172,13 @@
       t_stats_df <- df_stat %>%
         group_by(species, type) %>%
         summarize(
-          t_results   = list(tidy(t.test(dis_ratio, alternative = "less", mu = 1))),
+          t_results   = list(tidy(t.test(dis_ratio, mu = 1))),
           norm_p      = shapiro.test(dis_ratio)$p.value,
           wilcox_p    = wilcox.test(dis_ratio, mu = 1)$p.value,
           .groups = "drop"
         ) %>%
         unnest(t_results) %>%
-        mutate(p.value = round(p.value, 4),
-               norm_p = round(norm_p, 4), 
+        mutate(norm_p = round(norm_p, 4),
                wilcox_p = round(wilcox_p, 4)) |>
         dplyr::select(species, type, 
                t_stat = statistic, 
@@ -187,7 +199,6 @@
           tidy() %>% 
           filter(!term %in% c("(Intercept)", "Residuals")) %>%
           mutate(test_stat_type = test_type,
-                 p.value = round(p.value, 4),
                  model_id = label, 
                  formula = deparse(formula(model)))%>%
           dplyr::select(model_id, term, test_stat_type, 
@@ -274,78 +285,19 @@
   
   df_pair |> group_by(study) |> summarise(mean(total_time))
   
-  # trajectory read
-  {
-    df_tra_list <- list()
-    df_ind_list <- list()
-    
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Cop_for.rda")
-    df_tra_list[[1]] <- df_tra %>% mutate(species = "Cop_for", study = "Mizumoto-Reiter-2025", type = "tandem")
-    df_ind_list[[1]] <- df_ind %>% mutate(type = "tandem")
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-etal-2021_PRSB.rda")
-    df_tra_list[[2]] <- df_tra %>% filter(str_detect(name, "CF_")) %>%
-      mutate(species = "Cop_for", study = "Mizumoto-etal-2021", type = "tandem")
-    df_ind_list[[2]] <- df_ind %>% mutate(type = "tandem")
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Cop_for.rda")
-    df_tra_list[[3]] <- df_tra %>% mutate(species = "Cop_for", study = "Mizumoto_SciAd_2019", type = "tandem")
-    df_ind_list[[3]] <- df_ind %>% mutate(type = "tandem")
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto_SciAd_2019_Ret_spe.rda")
-    df_tra_list[[4]] <- df_tra %>% mutate(species = "Ret_spe", study = "Mizumoto_SciAd_2019", type = "tandem")
-    df_ind_list[[4]] <- df_ind %>% mutate(type = "tandem")
-    load("data_fmt/stan_traj/stan_trajectory_Mizumoto-2025-JRSI_Ret_spe.rda")
-    df_tra_list[[5]] <- df_tra %>% mutate(species = "Ret_spe", study = "Mizumoto-Reiter-2025", type = "tandem")
-    df_ind_list[[5]] <- df_ind %>% mutate(type = "tandem")
-    
-    load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Cop_for.rda")
-    df_tra_list[[6]] <- df_tra %>% mutate(species = "Cop_for", study = "Mizumoto-Reiter-2025", type = "solo")
-    df_ind_list[[6]] <- df_ind %>% mutate(type = "solo")
-    load("data_fmt/stan_traj/stan_trajectory_solo_Mizumoto-2025-JRSI_Ret_spe.rda")
-    df_tra_list[[7]] <- df_tra %>% mutate(species = "Ret_spe", study = "Mizumoto-Reiter-2025", type = "solo")
-    df_ind_list[[7]] <- df_ind %>% mutate(type = "solo")
-    
-    df_tra <- rbindlist(df_tra_list)
-    df_ind <- rbindlist(df_ind_list)
-    
-    
-    remove_list <- df_pair |> 
-      filter(tandem_prop <= 0.75, species %in% c("Cop_for", "Ret_spe")) |> pull(name)
-    
-    df_tra <- df_tra |> filter(!(name %in% remove_list))
-    df_ind <- df_ind |> filter(!(name %in% remove_list))
-    
-  }
-  
-  # scale by body length
-  {
-    df_ind <- df_ind %>% mutate(
-      bodyLength = (bodyLength0 + bodyLength1)/2,
-      name = paste(name, type, sep = "_")
-      ) %>%
-      dplyr::select(name, species, type, bodyLength)
-    
-    df_tra <- df_tra %>% 
-      mutate(name = paste(name, type, sep = "_")) %>%
-      left_join(df_ind %>% dplyr::select(-species, - type),  by = "name") %>%
-      mutate(x0 = x0 / bodyLength,
-             x1 = x1 / bodyLength,
-             y0 = y0 / bodyLength,
-             y1 = y1 / bodyLength) 
-  }
-  
-  
-  
   # obtain partner dis, step length, turning angles
   {
-    df_tra <- df_tra %>% 
+    df_tra <- df_tra %>%
+      group_by(name) %>%
       mutate(
         group = paste(species, type, sep = " | "),
         partner_dis = euclid(x0, y0, x1, y1),
         ante_step = if_else(
-          time == 0, NA_real_,
+          !interval, NA_real_,
           euclid(x0, y0, lag(x0), lag(y0))
         ),
         post_step = if_else(
-          time == 0, NA_real_,
+          !interval, NA_real_,
           euclid(x1, y1, lag(x1), lag(y1))
         )) %>%
       mutate(
@@ -369,17 +321,18 @@
   
   # add post to ante angle
   {
-    df_tra <- df_tra %>% filter(!(name %in% c(remove_list))) |>
-      mutate(p_to_a_angle = atan2(y0 - y1, x0 - x1),
+    df_tra <- df_tra %>%
+      mutate(p_to_a_angle = if_else(partner_dis > 0, atan2(y0 - y1, x0 - x1), NA_real_),
              p_to_a_angle_change = atan2(sin(p_to_a_angle - lag(p_to_a_angle)), cos(p_to_a_angle - lag(p_to_a_angle))),
-             p_to_a_angle_change_deg = abs(p_to_a_angle_change))
+             p_to_a_angle_change_deg = if_else(interval, abs(p_to_a_angle_change) * 180 / pi, NA_real_)) |>
+      ungroup()
   }
   
   # pausing behaviors
   {
     df_pause <- df_tra %>%
-      mutate( ante_pause = ante_step < 0.2,
-              post_pause = post_step < 0.2) |>
+      mutate( ante_pause = ante_step < cutoff,
+              post_pause = post_step < cutoff) |>
       filter(!is.na(ante_pause) & !is.na(post_pause)) |>
       mutate(
         state = case_when(
@@ -398,18 +351,7 @@
     df_tandem <- df_pause |>
       group_by(name) |>
       arrange(time, .by_group = TRUE) |>
-      mutate(
-        in_range = partner_dis < 2,
-        cluster_start = in_range & (lag(!in_range, default = TRUE)),
-        cluster_idx = cumsum(cluster_start),
-        cluster_idx = if_else(in_range, cluster_idx, NA_integer_),
-        pair_event = if_else(
-          !is.na(cluster_idx),
-          sprintf("%s_%02d", name, cluster_idx),
-          NA_character_
-        )
-      ) |>
-      dplyr::select(-in_range, -cluster_start, -cluster_idx) |>
+      mutate(pair_event = sprintf("%s_%02d", name, bout)) |>
       ungroup()
     
     df_pair_dur <- df_tandem |>
@@ -453,7 +395,7 @@
         post   = calc_path_stats(x1, y1, post_step, k)
       ) |>
       tidyr::unpack(c(ante, post), names_sep = "_") |>
-      filter(partner_dis < 2) |> 
+      filter(tandem) |>
       summarise(across(ends_with("straightness"), \(x) mean(x, na.rm = TRUE))) |> 
       ungroup() |>
       mutate(straightness_ratio = post_straightness / ante_straightness)
@@ -494,7 +436,7 @@
       t_stats_df <- df_straight %>%
         group_by(species, type) %>%
         summarize(
-          t_results   = list(tidy(t.test(straightness_ratio, alternative = "greater", mu = 1))),
+          t_results   = list(tidy(t.test(straightness_ratio, mu = 1))),
           norm_p      = shapiro.test(straightness_ratio)$p.value,
           wilcox_p    = wilcox.test(straightness_ratio, mu = 1)$p.value,
           .groups = "drop"
@@ -517,21 +459,22 @@
   # turning angle
   {
     # data
-    df_turn <- df_pause |> mutate(
+    df_turn <- df_tra |> group_by(name) |> mutate(
       ante_direction_change = ifelse(
-        ante_pause, NA_real_, abs(wrap_angle(ante_direction_change))),
+        ante_step >= cutoff & lead(ante_step) >= cutoff, abs(ante_direction_change), NA_real_),
       post_direction_change = ifelse(
-        post_pause, NA_real_, abs(wrap_angle(post_direction_change)))
-    )|> filter(partner_dis < 2) |> 
+        post_step >= cutoff & lead(post_step) >= cutoff, abs(post_direction_change), NA_real_)
+    ) |>
       group_by(name, species, type, group, study) |> summarise(
-        ante_direction_change = mean(ante_direction_change, na.rm = T),
-        post_direction_change = mean(post_direction_change, na.rm = T),
+        ante_direction_change = mean(ante_direction_change, na.rm = T) * 180 / pi,
+        post_direction_change = mean(post_direction_change, na.rm = T) * 180 / pi,
         mean_angle_diff = ante_direction_change/post_direction_change
-      )
+      ) |> ungroup()
+    write.csv(df_turn, "output/turn_angles.csv", row.names = FALSE)
     
     # plot
     {
-      ggplot(df, aes(x = mean_angle_diff)) +
+      ggplot(df_turn, aes(x = mean_angle_diff)) +
         geom_histogram(aes(y = after_stat(ncount), fill = species), 
                        binwidth = 0.05, boundary = 0, color = "white", linewidth = 0.2) +
         facet_grid(species~type, labeller = as_labeller(all_label), switch = "both") +
@@ -540,7 +483,7 @@
         scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
         scale_fill_manual(values = species_color) +
         geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
-        labs(x = "Sinuousity ratio (posterior/anterior)", y = "Scaled count") +
+        labs(x = "Mean turning angle ratio (anterior/posterior)", y = "Scaled count") +
         theme_bw(base_size = 7) +
         theme(aspect.ratio = 2/3,
               legend.position = "none",
@@ -562,14 +505,13 @@
       t_stats_df <- df_turn %>%
         group_by(species, type) %>%
         summarize(
-          t_results   = list(tidy(t.test(mean_angle_diff, alternative = "greater", mu = 1))),
+          t_results   = list(tidy(t.test(mean_angle_diff, mu = 1))),
           norm_p      = shapiro.test(mean_angle_diff)$p.value,
           wilcox_p    = wilcox.test(mean_angle_diff, mu = 1)$p.value,
           .groups = "drop"
         ) %>%
         unnest(t_results) %>%
-        mutate(p.value = round(p.value, 4),
-               norm_p = round(norm_p, 4), 
+        mutate(norm_p = round(norm_p, 4),
                wilcox_p = round(wilcox_p, 4)) |>
         dplyr::select(species, type, 
                       t_stat = statistic, 
@@ -586,26 +528,28 @@
 # plot step length distribution ----
 {
   df_long <- df_pause %>% 
+    dplyr::select(name, species, type, ante_step, post_step) |>
     pivot_longer(
       cols = matches("^(ante|post)_"),
       names_to = c("pos", ".value"),
       names_pattern = "(ante|post)_(.*)"
-    ) %>% filter(partner_dis < 2)
+    )
   
   step_dist_plot <- function(species_name){
     p <- ggplot(df_long %>% filter(species == species_name), 
                 aes(x = step, fill = pos)) +
-      geom_density(col = "gray20", size = 0.5, alpha = 0.75) +
+      geom_density(col = "gray20", linewidth = 0.5, alpha = 0.75) +
       theme_bw(base_size = 11) + 
       facet_wrap(~type, scales = "free_y")+
-      scale_x_continuous(limits=c(0,1.3), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
+      coord_cartesian(xlim = c(0, 1.3)) +
+      scale_x_continuous(breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
       scale_y_continuous(expand = c(0, 0.1), breaks = c(0,1, 2), labels = c(0,1,2)) +
       theme(aspect.ratio = 3/4,
             legend.position = "none",
             panel.grid = element_blank(),
             strip.placement = "outside",
             strip.background = element_blank()) +
-      geom_vline(xintercept = 0.20, linetype = 2, alpha= 0.6) +
+      geom_vline(xintercept = cutoff, linetype = 2, alpha= 0.6) +
       labs(x = "Step length (body length)", y = "", fill = "") +
       scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
     
@@ -619,13 +563,14 @@
       theme_bw(base_size = 5) + 
       facet_wrap(~type, scales = "free_y")+
       scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))    +
-      scale_x_continuous(limits=c(0,1.3), breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
+      coord_cartesian(xlim = c(0, 1.3)) +
+      scale_x_continuous(breaks = c(0,0.5,1), labels = c(0,0.5,1)) +
       theme(aspect.ratio = 8,
             legend.position = "none",
             panel.grid = element_blank(),
             strip.placement = "outside",
             strip.background = element_blank()) +
-      geom_vline(xintercept = 0.20, linetype = 2, alpha= 0.6) +
+      geom_vline(xintercept = cutoff, linetype = 2, alpha= 0.6) +
       labs(x = "Step length (body length)", y = "", fill = "")
       
     ggsave(plot = p, filename = sprintf("output/step_length_distribution_all_%s.png", species_name), 
@@ -639,7 +584,7 @@
 {
   # pause prop
   {
-    df_prop <- df_pause |> filter(partner_dis < 2) |>
+    df_prop <- df_pause |>
       count(group, state) |>
       group_by(group) |>
       mutate(prop = n / sum(n)) |>
@@ -678,7 +623,7 @@
   
   # asymmetry
   {
-    df_summary <- df_pause %>% filter(partner_dis < 2) |>
+    df_summary <- df_pause %>%
       group_by(name, species, study, type, group) %>%
       summarize(
         n_total = n(),
@@ -687,8 +632,10 @@
         n_TF = sum(state == "TF"),
         n_TT = sum(state == "TT"),
         n_asym = n_FT + n_TF,
-        prop_asym = n_asym / n_total
+        prop_asym = n_asym / n_total,
+        contrast = (n_FT - n_TF) / n_total, .groups = "drop"
       )
+    write.csv(df_summary, "output/pause_counts.csv", row.names = FALSE)
     
     plot_aug <- list(
       geom_abline(slope = 1, intercept = 0, linetype = "dashed"),
@@ -699,15 +646,15 @@
               strip.placement = "outside",
               strip.background = element_blank()),
         labs(x = "Prop Posterior pause - Anterior move",
-             y = "Prop Posterior pause - Anterior move")
+             y = "Prop Anterior pause - Posterior move")
     )
     
     ggplot(df_summary |> filter(species == "Cop_for"),
                 aes(x = n_FT / n_total, y = n_TF / n_total)) +
       geom_point() +
-      scale_x_log10(breaks = c( 0.01, 0.1), labels= c( 0.01, 0.1)) +
-      scale_y_log10(breaks = c( 0.01, 0.1), labels= c( 0.01, 0.1)) +
-      coord_fixed(ratio = 1, xlim = c(0.001, 0.2), ylim = c(0.001, 0.2)) +
+      scale_x_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
+      scale_y_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
+      coord_fixed(ratio = 1) +
       facet_wrap(~type) +
       plot_aug
       
@@ -718,9 +665,9 @@
     ggplot(df_summary |> filter(species == "Ret_spe"),
            aes(x = n_FT / n_total, y = n_TF / n_total)) +
       geom_point() +
-      scale_x_log10(breaks = c(0.001, 0.01, 0.1), labels= c(0.001, 0.01, 0.1)) +
-      scale_y_log10(breaks = c(0.001, 0.01, 0.1), labels= c(0.001, 0.01, 0.1)) +
-      coord_fixed(ratio = 1, xlim = c(0.0001, 0.2), ylim = c(0.0001, 0.2)) +
+      scale_x_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
+      scale_y_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
+      coord_fixed(ratio = 1) +
       facet_wrap(~group) +
       plot_aug
       
@@ -733,11 +680,12 @@
   {
     remove_list <- df_summary |> filter(prop_asym < 0.01) |> pull(name)
     
-    df_compare <- df_pause %>% filter(partner_dis < 2, !(name %in% remove_list)) |>
+    df_compare <- df_pause %>% filter(!(name %in% remove_list)) |>
       group_by(name, species, study, type, group, state) %>%
       summarize(
         mean_p_to_a_angle_change_deg = mean(p_to_a_angle_change_deg, na.rm = T)
-      )
+      ) |> ungroup()
+    write.csv(df_compare, "output/axis_rotation.csv", row.names = FALSE)
     
     plot_aug <- list(
       scale_color_viridis_d(option = "D", begin = 0, end = 0.85),
@@ -748,14 +696,13 @@
             strip.placement = "outside",
             strip.background = element_blank()),
         labs(x = "Pause pattern",
-             y = "Post-ante angle change (rad)")
+             y = "Post-ante angle change (degrees)")
     )
     
     ggplot(df_compare |> filter(species == "Cop_for"),
            aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
       geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
       stat_summary()+
-      scale_y_continuous(limits = c(0, 0.7), breaks = c(0,0.5), labels = c(0,0.5)) +
       facet_wrap(~type) +
       plot_aug
     
@@ -767,7 +714,6 @@
            aes(x = state, y = mean_p_to_a_angle_change_deg, col= state)) +
       geom_jitter(alpha = 0.4, width = 0.1, size = 0.5) +
       stat_summary()+
-      scale_y_continuous(limits = c(0, 0.55), breaks = c(0,0.5), labels = c(0,0.5)) +
       facet_wrap(~type) +
       plot_aug
 
@@ -778,6 +724,10 @@
   
   # stat
   {
+    df_asymmetry <- df_summary |> group_by(species, type) |>
+      reframe(tidy(t.test(contrast, mu = 0)))
+    write.csv(df_asymmetry, "output/pause_asymmetry_ttest.csv", row.names = FALSE)
+
     ## test if LP ~ 0; FP > 0 is not due to randomness = > randomization test
     if(F){ # skip due to computation time
       df_stat <- df_pause |> filter(partner_dis < 2) |> 
@@ -849,11 +799,11 @@
         r3 <- summary(glht(r, linfct = mcp(state = "Tukey")))
         
         stats_text <- sprintf(
-          "LMM, group %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3f;\r\n",
+          "LMM, group %s: χ<sup>2</sup><sub>%d</sub> = %.3f, _P_ = %.3g;\r\n",
           i_g, r2$Df, r2$Chisq, r2$`Pr(>Chisq)`
         )
         
-        tukey_text <- capture.output(summary(glht(r, linfct = mcp(state = "Tukey")))) |>
+        tukey_text <- capture.output(print(r3)) |>
           paste(collapse = "\r\n")
         
         full_text <- c( full_text,
@@ -872,6 +822,8 @@
         )
       }
       
+      df_angle_tests <- bind_rows(lapply(results, function(x) as.data.frame(x$anova)), .id = "group")
+      write.csv(df_angle_tests, "output/angle_anova.csv", row.names = FALSE)
       output_file <- "output/pause_p_to_a_angle_comp.md"
       writeLines(full_text, output_file)
     }
@@ -904,7 +856,7 @@
 }
 
 # transfer entropy ----
-{
+if (isTRUE(getOption("tandem.legacy_te", FALSE))) {
   # transfer entropy with lag = 1
   {
     # calc
