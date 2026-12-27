@@ -29,7 +29,7 @@ read_study <- function(path,fun) {
     fun(df_path,df_info)
   })
 }
-masks <- function(df_path,solo,dt=0.2,warm=2,restart=FALSE) {
+masks <- function(df_path,solo,dt=0.2,warm=0,restart=FALSE) {
   valid <- solo | with(df_path,norm2(x-u,y-v)<2)
   start <- valid & !prior(valid)
   age <- seq_along(valid)-cummax(ifelse(start,seq_along(valid),0L))
@@ -51,7 +51,7 @@ grid_scores <- function(df_path,m,dt) {
   stopifnot(all(is.finite(a)),max(abs(a[c(101,102,203)]-a[101]))<1e-8)
   array(a,c(101,3,2),dimnames=list(NULL,c("filter","delay","link"),c("position","vector")))
 }
-scenarios <- c("primary","reset","all_intervals","half_rate","later_bouts")
+scenarios <- c("primary","reset","pilot_window","half_rate","later_bouts")
 process_track <- function(df_path,df_info) {
   solo <- df_info$context=="solo"
   m <- masks(df_path,solo)
@@ -62,7 +62,7 @@ process_track <- function(df_path,df_info) {
   grids <- lapply(scenarios,function(s) {
     dt <- if(s=="half_rate") 0.4 else 0.2
     df_part <- if(dt==0.4) df_path[seq(1,nrow(df_path),2),] else df_path
-    mask <- masks(df_part,solo,dt,if(s=="all_intervals") 0 else 2,s=="reset")
+    mask <- masks(df_part,solo,dt,if(s=="pilot_window") 2 else 0,s=="reset")
     if(s=="later_bouts" && !solo) {
       mask$keep <- mask$keep & mask$bout>1
       mask$use <- mask$keep & prior(mask$keep)

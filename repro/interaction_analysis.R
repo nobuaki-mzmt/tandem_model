@@ -63,7 +63,7 @@ motion <- function(df_path,df_info,df_fit) {
   ex <- z$a-df_half$u
   ey <- z$b-df_half$v
   df_matched <- cbind(df_id,data.frame(lambda=w,pos=sqrt(mean((ex^2+ey^2)[mh$keep])),vector=sqrt(mean((diff(ex)^2+diff(ey)^2)[mh$use[-1]]))))
-  windows <- list(all=m$valid & prior(m$valid),primary=m$use)
+  windows <- list(all=m$use,pilot_window=masks(df_path,df_info$context=="solo",warm=2)$use)
   empirical <- list()
   angles <- list()
   cutoff <- 0.20

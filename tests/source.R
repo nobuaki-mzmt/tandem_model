@@ -3,7 +3,7 @@ source("code/source.R")
 df_test <- data.frame(name = "test", time = (0:24) / 5, x0 = 0, y0 = 0, x1 = 1, y1 = 0)
 df_test$x1[13] <- 2
 df_pair <- prepare_recording(df_test, FALSE)
-stopifnot(identical(which(df_pair$scored), c(11:12, 24:25)), identical(which(df_pair$scored_interval), c(12L, 25L)))
+stopifnot(identical(which(df_pair$tandem), c(1:12, 14:25)), identical(which(df_pair$interval), c(2:12, 15:25)))
 stopifnot(!any(df_pair$interval[c(1, 13, 14)]), all(prepare_recording(df_test, TRUE)$tandem))
 df_ind <- data.frame(name = "test", bodyLength0 = 1, bodyLength1 = 1)
 fails <- function(expr) inherits(try(expr, silent = TRUE), "try-error")
@@ -26,8 +26,8 @@ compare_recording <- function(df_path, df_info) {
   stopifnot(identical(df_one$time, df_path$time), identical(df_one$x0, df_path$x), identical(df_one$y0, df_path$y))
   stopifnot(identical(df_one$x1, df_path$u), identical(df_one$y1, df_path$v))
   stopifnot(identical(df_one$tandem, mask$valid), identical(df_one$bout, mask$bout), identical(df_one$interval, mask$valid & ref$prior(mask$valid)))
-  stopifnot(identical(df_one$scored, mask$keep), identical(df_one$scored_interval, mask$use))
-  stopifnot(sum(df_one$scored_interval) == df_meta$intervals[match(df_info$id, df_meta$id)])
+  stopifnot(identical(df_one$tandem, mask$keep), identical(df_one$interval, mask$use))
+  stopifnot(sum(df_one$interval) == df_meta$intervals[match(df_info$id, df_meta$id)])
   df_info$id
 }
 ids <- unlist(lapply(ref$study_files("."), ref$read_study, fun = compare_recording), use.names = FALSE)

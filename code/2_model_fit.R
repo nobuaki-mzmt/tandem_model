@@ -41,8 +41,8 @@ dir.create("output/model_fit", recursive = TRUE, showWarnings = FALSE)
     dx <- x - df_L$x1
     dy <- y - df_L$y1
     df_error <- c(
-      RMSE = sqrt(mean((dx^2 + dy^2)[df_L$scored])),
-      vector_RMSE = sqrt(mean((diff(dx)^2 + diff(dy)^2)[df_L$scored_interval[-1]])),
+      RMSE = sqrt(mean((dx^2 + dy^2)[df_L$tandem])),
+      vector_RMSE = sqrt(mean((diff(dx)^2 + diff(dy)^2)[df_L$interval[-1]])),
       ave_dis = mean(euclid(x, y, df_L$x0, df_L$y0)[df_L$tandem]),
       follower_dis = sum(sqrt(diff(x)^2 + diff(y)^2)[df_L$interval[-1]])
     )

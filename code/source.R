@@ -28,13 +28,9 @@ prepare_recording <- function(df_one, solo) {
   valid <- solo | with(df_one, euclid(x0, y0, x1, y1) < 2)
   previous <- function(x) c(FALSE, head(x, -1))
   start <- valid & !previous(valid)
-  frame <- seq_along(valid)
   df_one$tandem <- valid
   df_one$bout <- cumsum(start) * valid
   df_one$interval <- valid & previous(valid)
-  age <- frame - cummax(ifelse(start, frame, 0L))
-  df_one$scored <- valid & age >= 10L
-  df_one$scored_interval <- df_one$scored & previous(df_one$scored)
   df_one
 }
 

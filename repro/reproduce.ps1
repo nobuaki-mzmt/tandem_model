@@ -41,7 +41,7 @@ try {
     $tables = "$Output/tables"
     Invoke-TandemScript "run.R" @($Repo,$tables,$cache)
     Invoke-TandemScript "statistics.R" @($tables)
-    if ($Pilot) { Invoke-TandemScript "pilot.R" @($tables,$Pilot) }
+    if ($Pilot) { Invoke-TandemScript "pilot.R" @($tables,$Pilot,$Repo) }
     if ($Mode -eq "full") {
         Invoke-TandemScript "format_trajectory.R" @($Repo,$tables)
         Invoke-TandemScript "corrections.R" @($Repo,$tables)

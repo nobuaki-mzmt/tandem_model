@@ -12,7 +12,7 @@ for(kind in c("straight","turn","stop","stationary")) {
   df_path$u[40:42] <- x[40:42]-2
   for(reset in c(TRUE,FALSE)) {
     m <- masks(df_path,FALSE,restart=reset)
-    stopifnot(identical(which(m$keep),c(11:39,53:101)),identical(which(m$use),c(12:39,54:101)))
+    stopifnot(identical(which(m$keep),c(1:39,43:101)),identical(which(m$use),c(2:39,44:101)))
     grid <- grid_scores(df_path,m,0.2)
     for(model in c("filter","delay","link")) for(i in 1:101) {
       p <- (i-1)*if(model=="filter") 0.01 else 0.02
