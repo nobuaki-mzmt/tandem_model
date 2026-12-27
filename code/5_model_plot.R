@@ -1,9 +1,9 @@
 # ============================================================
-# 3_model_plot.R
+# 5_model_plot.R
 # Input:  data_fmt/stan_traj/, output/model_fit/sim_model_fit.rda
 # Output: output/model_analysis/
 #
-# Notes:  Main calculation will be performed by 2_model_simple.cpp
+# Notes:  Main calculation will be performed by 3_model_simple.cpp
 #         
 # ============================================================
 
@@ -18,7 +18,7 @@
   library(pbapply)
   library(Rcpp)
   source("code/source.R")
-  sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+  sourceCpp("code/3_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
   load("output/model_fit/sim_model_fit.rda")
   out_dir <- "output/model_analysis"
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)

@@ -1,9 +1,9 @@
 # ============================================================
-# 2_model_fit.R
+# 4_model_fit.R
 # Input:  data_fmt/stan_traj/
 # Output: output/model_fit/
 #
-# Notes:  Main calculation will be performed by 2_model_simple.cpp
+# Notes:  Main calculation will be performed by 3_model_simple.cpp
 # ============================================================
 
 # Dependencies ----
@@ -17,7 +17,7 @@
   library(Rcpp)
   source("code/source.R")
   
-  sourceCpp("code/2_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
+  sourceCpp("code/3_model_simple.cpp", rebuild = TRUE, showOutput = TRUE, verbose = TRUE)
 }
 
 # Model fitting ----

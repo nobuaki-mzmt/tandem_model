@@ -1,5 +1,5 @@
 # ============================================================
-# 4_trajectory_example.R
+# 6_trajectory_example.R
 # Input:  data_fmt/stan_traj/, output/model_fit/sim_model_fit.rda
 # Output: trajectory_visualization/, output/
 # Jobs:   produce csv files for trajectory visualization + output trajectory
@@ -12,7 +12,7 @@
   library(tidyverse)
   load("output/model_fit/sim_model_fit.rda")
   dir.create("trajectory_visualization", showWarnings = FALSE)
-  sourceCpp("code/2_model_simple.cpp", rebuild = TRUE,showOutput = TRUE,
+  sourceCpp("code/3_model_simple.cpp", rebuild = TRUE,showOutput = TRUE,
             verbose = TRUE)
 }
 
