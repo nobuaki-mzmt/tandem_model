@@ -42,7 +42,7 @@ turns <- function(df_path,id,sp,width=1) {
         da <- wrap(atan2(dy,dx)-before[chosen])
         sign_turn <- if(kind=="turn") sign(angle[chosen]) else 1
         length_bl <- norm2(dx,dy)
-        output[[length(output)+1]] <- data.frame(id,species=sp,kind,part,width_s=width*0.2,mid_s=(offset+width/2)*0.2,n=length(chosen),step_bl=mean(length_bl),lateral_bl=mean(length_bl*sin(da)*sign_turn),forward_bl=mean(length_bl*cos(da)),heading_deg=atan2(mean(sin(da)*sign_turn*length_bl),mean(cos(da)*length_bl))*180/pi)
+        output[[length(output)+1]] <- data.frame(id,species=sp,kind,part,width_s=width*0.2,mid_s=(offset+width/2)*0.2,n=length(chosen),step_bl=mean(length_bl),lateral_bl=mean(length_bl*sin(da)*sign_turn),forward_bl=mean(length_bl*cos(da)),heading_rad=atan2(mean(sin(da)*sign_turn*length_bl),mean(cos(da)*length_bl)))
       }
     }
   }

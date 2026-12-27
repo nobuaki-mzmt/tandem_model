@@ -11,8 +11,8 @@ select_grid <- function(g,target,source,counts) {
 loss <- function(g,sel) g[cbind(sel$cross,sel$test)]-g[cbind(sel$within,sel$test)]
 resample_counts <- function(indices,n) tabulate(unlist(lapply(indices,function(idx) idx[sample.int(length(idx),length(idx),replace=TRUE)])),nbins=n)
 compare_models <- function(tracks,scenario,B=0,df_reference=NULL) {
-  s <- if(scenario=="strict") "primary" else scenario
-  tracks <- Filter(function(z) !is.null(z$grids[[s]]) && (scenario!="strict" || z$info$strict),tracks)
+  s <- scenario
+  tracks <- Filter(function(z) !is.null(z$grids[[s]]),tracks)
   df_ids <- rows(lapply(tracks,"[[","info"))
   groups <- select_context(df_ids$species,df_ids$context)
   strata <- split(seq_along(tracks),paste(df_ids$species,df_ids$context,df_ids$study))
@@ -66,7 +66,7 @@ fit_models <- function(cache,files,B) {
   write_table(data.frame(input=basename(names(z$hashes)),md5=unname(z$hashes)),"inputs")
   set.seed(261226)
   df_primary <- compare_models(z$tracks,"primary",B)
-  df_more <- rows(lapply(c("strict","pair_lengths",scenarios[-1]),function(s) compare_models(z$tracks,s,df_reference=subset(df_primary,model=="filter"))))
+  df_more <- rows(lapply(c("pair_lengths",scenarios[-1]),function(s) compare_models(z$tracks,s,df_reference=subset(df_primary,model=="filter"))))
   df_scores <- rbind(df_primary,df_more)
   write_table(df_scores,"scores")
   keys <- c("scenario","species","context","model")

@@ -37,17 +37,17 @@ motion <- function(df_path,df_info,df_fit) {
   front <- step(x,y)
   rear <- step(u,v)
   axis <- atan2(y-v,x-u)
-  rot <- c(NA_real_,abs(wrap(diff(axis)))*180/pi)
+  rot <- c(NA_real_,abs(wrap(diff(axis))))
   spacing <- norm2(x-u,y-v)
   rot[spacing==0 | prior(spacing==0)] <- NA
   check <- function(a,b,model) {
     h <- m$keep
     j <- m$use
     r <- norm2(a-x,b-y)
-    dir <- abs(wrap(atan2(y-b,x-a)-axis))*180/pi
+    dir <- abs(wrap(atan2(y-b,x-a)-axis))
     pos <- sqrt(mean(((a-u)^2+(b-v)^2)[h]))
     vector <- sqrt(mean((diff(a-u)^2+diff(b-v)^2)[j[-1]]))
-    cbind(df_id,data.frame(model,pos,vector,bearing_deg=mean(dir[h & r>0 & spacing>0]),ratio=sum(step(a,b)[j])/sum(front[j]),spacing=mean(r[h]),sd_spacing=sd(r[h])))
+    cbind(df_id,data.frame(model,pos,vector,bearing_rad=mean(dir[h & r>0 & spacing>0]),ratio=sum(step(a,b)[j])/sum(front[j]),spacing=mean(r[h]),sd_spacing=sd(r[h])))
   }
   df_motion <- check(u,v,"observed")
   for(i in seq_len(nrow(df_fit))) {
@@ -66,7 +66,8 @@ motion <- function(df_path,df_info,df_fit) {
   windows <- list(all=m$valid & prior(m$valid),primary=m$use)
   empirical <- list()
   angles <- list()
-  for(window in names(windows)) for(cutoff in c(0.04,0.20)) {
+  cutoff <- 0.20
+  for(window in names(windows)) {
     j <- windows[[window]]
     moving_f <- front>=cutoff & j
     moving_r <- rear>=cutoff & j
@@ -76,20 +77,19 @@ motion <- function(df_path,df_info,df_fit) {
     turn <- function(a,b,moving) {
       h <- atan2(diff(b),diff(a))
       use <- (moving & prior(moving))[-c(1,2)]
-      mean(abs(wrap(diff(h)))[use])*180/pi
+      mean(abs(wrap(diff(h)))[use])
     }
     f <- turn(x,y,moving_f)
     r <- turn(u,v,moving_r)
-    tag <- cbind(df_id,data.frame(window,cutoff,strict=solo_or_strict(df_info,m)))
-    empirical[[length(empirical)+1]] <- cbind(tag,data.frame(intervals=sum(j),ratio=sum(rear[j])/sum(front[j]),front_only,rear_only,contrast=front_only-rear_only,front_turn_deg=f,rear_turn_deg=r,turn_ratio=f/r))
+    tag <- cbind(df_id,data.frame(window,cutoff))
+    empirical[[length(empirical)+1]] <- cbind(tag,data.frame(intervals=sum(j),ratio=sum(rear[j])/sum(front[j]),front_only,rear_only,contrast=front_only-rear_only,front_turn_rad=f,rear_turn_rad=r,turn_ratio=f/r))
     if(window=="all") for(label in unique(state[j])) {
       ii <- j & state==label & is.finite(rot)
-      angles[[length(angles)+1]] <- cbind(tag,data.frame(state=label,n=sum(ii),rotation_deg=mean(rot[ii]),eligible=front_only+rear_only>=0.01))
+      angles[[length(angles)+1]] <- cbind(tag,data.frame(state=label,n=sum(ii),rotation_rad=mean(rot[ii]),eligible=front_only+rear_only>=0.01))
     }
   }
   list(empirical=rows(empirical),angles=rows(angles),motion=df_motion,matched=df_matched)
 }
-solo_or_strict <- function(df_info,m) df_info$context=="solo" || mean(m$valid)>0.75
 analyze <- function(files,df_fit) {
   measure <- function(df_path,df_info) motion(df_path,df_info,df_fit[df_fit$id==df_info$id,])
   tracks <- list()

@@ -17,7 +17,7 @@ for(path in files) {
   gc()
 }
 df_meta <- rows(lapply(tracks,"[[","info"))
-stopifnot(!anyDuplicated(df_meta$id),length(tracks)==137,sum(df_meta$context=="solo")==60,sum(df_meta$context=="pair" & df_meta$strict)==71)
+stopifnot(!anyDuplicated(df_meta$id),length(tracks)==137,sum(df_meta$context=="solo")==60,sum(df_meta$context=="pair")==77)
 write_table(df_meta,"recordings")
 df_alt <- rows(lapply(alt,"[[","info"))
 stopifnot(setequal(df_alt$id,df_pairs$id))

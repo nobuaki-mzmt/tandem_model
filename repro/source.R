@@ -59,7 +59,6 @@ process_track <- function(df_path,df_info) {
   df_info$bouts <- max(m$bout)
   df_info$scored <- sum(m$keep)
   df_info$intervals <- sum(m$use)
-  df_info$strict <- solo | df_info$fraction>0.75
   grids <- lapply(scenarios,function(s) {
     dt <- if(s=="half_rate") 0.4 else 0.2
     df_part <- if(dt==0.4) df_path[seq(1,nrow(df_path),2),] else df_path
