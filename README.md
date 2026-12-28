@@ -36,7 +36,7 @@ for (script in scripts) {
 }
 ```
 
-Look in `output/empirical`, `output/transfer_entropy`, `output/model_fit` and `output/model_analysis` for regenerated results. Step 6 also writes the two example PDFs and refreshes the CSV inputs for the videos. The older tracked plots and statistics directly under `output/` are historical and can differ from the revised results.
+Look in `output/empirical`, `output/transfer_entropy`, `output/model_fit` and `output/model_analysis` for regenerated results. Each plot has an editable SVG alongside its PDF or PNG. Step 6 also writes the two trajectory examples and refreshes the CSV inputs for the videos. The older tracked plots and statistics directly under `output/` are historical and can differ from the revised results.
 
 ### Independent verification
 
@@ -130,7 +130,7 @@ The reconstructed posterior starts at the first anterior position and continues 
 
 The fit in `output/model_fit/` uses the rounded mean of the individual optima (λ = 0.38) for figures. It reports the minimum of the mean RMSE curve separately. The test checks both position and displacement errors on the full grid. The recording summaries and comparisons in `output/model_analysis/` include the same pause contrast as the empirical analysis. Paired differences are model minus observed.
 
-The last script writes two empirical trajectory PDFs to `output/` and regenerates the two video input CSVs in `trajectory_visualization/`.
+The last script writes two empirical trajectory plots in PDF and SVG formats to `output/` and regenerates the two video input CSVs in `trajectory_visualization/`.
 
 ## Check trajectory preparation
 

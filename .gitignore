@@ -66,5 +66,7 @@ rsconnect/
 /output/transfer_entropy/
 /output/video/
 /output/pair_trajectory.pdf
+/output/pair_trajectory.svg
 /output/single_trajectory.pdf
+/output/single_trajectory.svg
 /Rplots.pdf
