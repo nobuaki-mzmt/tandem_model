@@ -1,6 +1,6 @@
 # Tandem model reproducibility revision
 
-December 26, 2026. Companion to nobuaki-mzmt/tandem_model at e0622c7e70f9ec556107293d3bdf5b94b9f64c66. This directory runs independently of the old code folder. Keep the repository data in place. No old caches, deleted parameter files, global R objects or video files are needed.
+December 26, 2026. Companion to nobuaki-mzmt/tandem_model at e0622c7e70f9ec556107293d3bdf5b94b9f64c66. This directory runs independently of the numbered scripts in code/. Keep the repository data in place. No old caches, deleted parameter files, global R objects or video files are needed.
 
 ## Reproduce on Windows
 
@@ -67,4 +67,4 @@ Female center displacement defines turns of at least π/4 radians or straight ch
 
 The separate spacing check uses three preceding steps with successive heading changes below π/18 radians, ending one interval before measuring separation. It uses 2025 records only. Speed bins are 0.5 BL/s wide with a final bin at 6 BL/s or above. Plots require five observations per recording per bin. Both close-pair selection and tracking error can influence this diagnostic.
 
-Transfer entropy remains a main analysis pending separate review. This workflow does not validate TE, ant comparisons, BOID code or manuscript artwork.
+The numbered workflow runs transfer entropy and the ant comparisons. See the [root instructions](../README.md#numbered-workflow) for their separate checks. This independent workflow does not validate TE, ant comparisons, BOID code or manuscript artwork.

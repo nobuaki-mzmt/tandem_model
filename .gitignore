@@ -58,3 +58,13 @@ po/*~
 # RStudio Connect folder
 rsconnect/
 .positai
+
+# Regenerated analysis and video products
+/output/empirical/
+/output/model_analysis/
+/output/model_fit/
+/output/transfer_entropy/
+/output/video/
+/output/pair_trajectory.pdf
+/output/single_trajectory.pdf
+/Rplots.pdf

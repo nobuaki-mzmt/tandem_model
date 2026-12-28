@@ -5,9 +5,9 @@
 This repository provides access to the data and source code used for the manuscript  
 **Body-like coordination emerges in paired termite locomotion**  
 **Nobuaki Mizumoto, Sayomi Kamimoto**  
-**Paper DOI:** [TBA](XXX)
+Paper DOI pending.
 
-This study compares the movement coordination between different body parts of single termites and that between leader and followers of paired tandem running, using both empicrical data analysis and mathematical modeling. This repository includes R/C++ scripts for the data and model analysis.  
+This study compares the movement coordination between different body parts of single termites and that between leaders and followers in tandem pairs using empirical data and mathematical modeling. This repository includes R/C++ scripts for the data and model analysis.
 
 ## Reproduce the revised analysis
 
@@ -18,16 +18,48 @@ renv::restore()
 renv::status()
 ```
 
-The root lock covers the revised analysis and the original code/ scripts. Dependency discovery excludes the upstream R scripts in data_raw/LDtandem/scripts/. The [smaller environment](./repro/README.md) is optional for running only the revised analysis.
+The numbered workflow requires Rcpp and a C++17 compiler (tested with g++ 13.3.0 from Rtools44 on Windows). The root lockfile covers the numbered scripts, SVG output and the independent analysis. See [video requirements](#video-overlays) for the optional Python step.
 
-Run these commands from the repository root in PowerShell. Choose unused output directories. Full mode requires a C++17 compiler. Tests used g++ 13.3.0 from Rtools44.
+### Numbered workflow
+
+Run from the repository root in a fresh working copy. The following R commands launch a separate R process for each script using the restored library. Step 0 regenerates the standardized files and distance summary. To use the distributed inputs, start at step 1. The model scripts compile step 3 automatically. The tests stop on a discrepancy.
+
+```r
+scripts <- c("code/0_format_trajectory.R", "tests/source.R",
+             "code/1_interaction_analysis.R", "tests/interaction_analysis.R",
+             "code/2_transfer_entropy.R", "tests/transfer_entropy.R",
+             "code/4_model_fit.R", "tests/model_fit.R",
+             "code/5_model_plot.R", "code/6_trajectory_example.R")
+for (script in scripts) {
+  message(script)
+  stopifnot(system2(file.path(R.home("bin"), "Rscript"), script) == 0)
+}
+```
+
+Look in `output/empirical`, `output/transfer_entropy`, `output/model_fit` and `output/model_analysis` for regenerated results. Step 6 also writes the two example PDFs and refreshes the CSV inputs for the videos. The older tracked plots and statistics directly under `output/` are historical and can differ from the revised results.
+
+### Independent verification
+
+The [repro workflow](./repro/README.md) independently checks the seven focal trajectory conversions, movement summaries and model benchmarks. It does not rebuild the main figures, ant comparison, TE or videos. Its smaller `revision.lock` is optional. Run these commands in PowerShell using unused output directories. Run cached mode on an untouched checkout before step 0, because serializing the same R objects can change file hashes. Full mode rebuilds the grid and checks the source conversions.
 
 ```powershell
 ./repro/reproduce.ps1 -Mode cached -Output ../tandem-cached -Verify
 ./repro/reproduce.ps1 -Mode full -Output ../tandem-full -Verify
 ```
 
-Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ implementations and checks seven source conversions. Both use the data in this checkout. See the [verification record](./repro/CHECKS.md) for results and limitations. The original scripts and outputs remain available for historical analyses.
+See the [verification record](./repro/CHECKS.md) for the benchmark definitions and limitations. To check a regenerated numbered fit against the reference grid, use `tests/model_fit.R`.
+
+### Video overlays
+
+The two tracking CSVs and example renders are tracked under `trajectory_visualization/`. The original camera files are external. Supply `Cop_for_FM_220522_01_trim.mp4` and `Cop_for_F_220522_01_trim.mp4` at 2000 × 2000 pixels and 60 fps, with the same recording start as the tracking files. The CSV samples are at 5 Hz. The script interpolates positions onto the original frames. The endpoints define half-open windows of 397.8–408.6 s for the pair and 805.8–815.8 s for the solo.
+
+Use Python with OpenCV, pandas and NumPy, plus FFmpeg with libx264 on the PATH. Tested with OpenCV 4.6.0, pandas 1.5.3 and NumPy 1.26.2. Run from the root, replacing the example directory with the folder containing the source videos.
+
+```powershell
+python trajectory_visualization/visualization.py --video-dir "D:/path/to/original_video"
+```
+
+The default input directory is `trajectory_visualization/original_video`. The default output directory is `output/video`. Each recording generates a full-size overlay and trajectory-only clip, 800 × 800 copies and a final frame. Expect 648 frames for the pair and 600 for the solo. This step generates the component clips for Video S1. The final edited montage is separate.
 
 ## Table of Contents
 
@@ -42,7 +74,7 @@ Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ i
   - `5_model_plot.R`: R scripts for analysis on the model generated datasets.
   - `6_trajectory_example.R`: R scripts for trajectory visualization. Generates data for [trajectory_visualization](./trajectory_visualization)
 - [data_raw](./data_raw): raw trajectory data from published studies.
-  - `ant-termite/`: tandem running data from Mizumoto et al. (2021, *iScience*), incorporating data from Mizumoto & Dobata (2019, *Science Advances*) and Valentine et al. (2020, *eLife*). Includes *Reticulitermes speratus*, *Coptotermes formosanus*, *Temnothorax rugatulus*, and *Diacamma* sp.
+  - `ant-termite/`: tandem running data from Mizumoto et al. (2021, *iScience*), incorporating data from Mizumoto & Dobata (2019, *Science Advances*) and Valentini et al. (2020, *eLife*). Includes *Reticulitermes speratus*, *Coptotermes formosanus*, *Temnothorax rugatulus*, and *Diacamma* sp.
   - `Florida/`: tandem running data from Mizumoto et al. (2024, *Behavioral Ecology*), incorporating data from Mizumoto et al. (2019, *Journal of Animal Behavior*) and Mizumoto et al. (2021, *Proceedings of the Royal Society B*). Includes *C. formosanus* and *C. gestroi*.
   - `Mizumoto-Reiter-2025/`: tandem running data from Mizumoto & Reiter (2025, *Journal of the Royal Society Interface*). Includes *R. speratus* and *C. formosanus*.
   - `solo/`: solo posture data from Mizumoto & Reiter (2025, *Journal of the Royal Society Interface*). Includes *R. speratus* and *C. formosanus*.
@@ -50,13 +82,13 @@ Cached mode reuses the fitted grid. Full mode rebuilds it, tests the R and C++ i
   - stan_traj: standardized trajectory datasets generated from [data_raw](./data_raw) by `0_format_trajectory.R`. Files follow the naming convention `stan_trajectory_[study]_[genus]_[species].rda`. Each file contains two data frames:
     - `df_tra`: trajectory data with columns `name` (video ID), `time` (s; 0.2 s intervals), `x0`, `y0` (leader position), `x1`, `y1` (follower position).
     - `df_ind`: individual body length data with columns `name` (video ID), `bodyLength0` (leader), `bodyLength1` (follower).
-  - `dis_comp.rda`: comparison of leader-follower and head-tip movement distances, created by `0_format_trajectory.R`. Contains two data frames:
+  - `dis_comp.rda`: comparison of leader-follower and head-tip movement distances, created by `0_format_trajectory.R`. Contains three data frames:
     - `df_solo`: solo movement data with columns `video` (video ID), `head_dis_total` (total head displacement), `tip_dis_total` (total tip displacement), `species`.
     - `df_pair`: tandem pair data with columns `name` (video ID), `leader_dis_total`, `follower_dis_total`, `total_time`, `tandem_time`, `species`, `study`.
     - `df_tandem_ind`: individual posture of tandem running termites with columns `video` (video ID), `head_dis_total` (total head displacement), `tip_dis_total` (total tip displacement), `species`, and `role`.
   - `te_results.rda`, `te_results_lag.rda`, `te_pause_curve.rda`: historical TE results. The original calculations are preserved in Git at `99475b0:code/1_interaction_analysis.R`.
   - `sim_model_fit.rda`: Historical fit cache. The numbered workflow recomputes position RMSE from the standardized trajectories.
-- [trajectory_visualization](./trajectory_visualization): create the videos for visualizaion
+- [trajectory_visualization](./trajectory_visualization): input coordinates and example videos
   - `visualization.py`: Python script for generating videos overlaying trajectories, using csv inputs generated by code/`6_trajectory_example.R`
 - [output](./output): store plot outputs and results of statistical analysis
 

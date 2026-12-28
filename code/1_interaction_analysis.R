@@ -388,7 +388,7 @@
                        binwidth = 0.005, boundary = 0, color = "white", linewidth = 0.2) +
         facet_grid(species~type, labeller = as_labeller(all_label), switch = "both") +
         scale_x_continuous(breaks = seq(0.8, 1.2, 0.1)) +
-        coord_cartesian(xlim = c(0.88, 1.12))+
+        coord_cartesian(xlim = c(0.85, 1.15))+
         scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
         scale_fill_manual(values = species_color) +
         geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
@@ -408,7 +408,7 @@
              width = 5, height = 3.5)
       ggsave(file.path(out_dir, "straightness_index_emp.png"),
              width = 5, height = 3.5)
-      ggsave(file.path(out_dir, "straightness_index_emp.svg"),
+      ggsave(file.path(out_dir, "straightness_index_emp.svg"), device = svglite::svglite,
              width = 5, height = 3.5)
       }
     
@@ -456,8 +456,8 @@
         geom_histogram(aes(y = after_stat(ncount), fill = species), 
                        binwidth = 0.05, boundary = 0, color = "white", linewidth = 0.2) +
         facet_grid(species~type, labeller = as_labeller(all_label), switch = "both") +
-        scale_x_continuous(breaks = seq(0.5, 1.5, 0.5)) +
-        coord_cartesian(xlim = c(0, 2))+
+        scale_x_continuous(breaks = seq(0, 2.5, 0.5)) +
+        coord_cartesian(xlim = c(0, 2.5))+
         scale_y_continuous(breaks = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
         scale_fill_manual(values = species_color) +
         geom_vline(xintercept = 1, linetype = "dashed", col = "black", alpha = 0.8) +
