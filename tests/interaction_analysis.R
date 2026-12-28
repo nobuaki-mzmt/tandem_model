@@ -39,6 +39,21 @@ check_empirical <- function(folder = "output/empirical") {
   j <- match(group(df_t$species, df_t$type), group(df_tests$species, df_tests$context))
   check(df_t$statistic, df_tests$t[j])
   check(log(df_t$p.value), log(df_tests$p[j]))
+  for (species in c("Tem_rug", "Dia_sp")) {
+    suffix <- if (species == "Tem_rug") "Valentini_eLife_2020" else "Mizumoto_iScience_2023"
+    load(sprintf("data_fmt/stan_traj/stan_trajectory_%s_%s.rda", suffix, species))
+    ratios <- vapply(split(as.data.frame(df_tra), df_tra$name), function(d) {
+      d <- d[order(d$time), ]
+      i <- match(d$name[1], df_ind$name)
+      valid <- with(d, sqrt((x0 - x1)^2 + (y0 - y1)^2)) < df_ind$bodyLength0[i] + df_ind$bodyLength1[i]
+      keep <- head(valid, -1) & tail(valid, -1) & abs(diff(d$time) - 0.2) < 1e-6
+      path <- function(x, y) sum(sqrt(diff(x)^2 + diff(y)^2)[keep])
+      with(d, path(x1, y1) / path(x0, y0))
+    }, numeric(1))
+    ant <- result("discomp_ant_ttest")
+    check(ant$t_stat[ant$species == species], t.test(ratios, mu = 1)$statistic)
+  }
+  message("PASS: both ant distance tests use consecutive eligible endpoints")
   message("PASS: distances, turns, rotations and pause tests for 60 solos and 77 pairs")
 }
 
