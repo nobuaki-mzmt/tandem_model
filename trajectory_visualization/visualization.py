@@ -3,11 +3,11 @@ import cv2
 import pandas as pd
 import numpy as np
 import subprocess
-import matplotlib.pyplot as plt
+import argparse
 
 def overlay_trajectories(csv_path, video_path, output_path, 
                          video_fps = 60, trail_sec = 5.0, 
-                         crop = False, video_path_crop = None, alpha_value = 0.6):
+                         alpha_value = 0.6):
 
     trajectory_only_path = output_path.replace(".mp4", "_trajectories.mp4")
 
@@ -16,38 +16,36 @@ def overlay_trajectories(csv_path, video_path, output_path,
     t_start = df["time_sec"].min()
     t_end = df["time_sec"].max()
 
-    # Crop video
-    if(crop):
-        print("crop from" + str(t_start) + " to " + str(t_end))
-        video_path_crop = video_path.replace(".mp4", "_crop.mp4")
-        def crop_video_ffmpeg(input_path, output_path, t_start, t_end):
-            duration = t_end - t_start
-            command = [
-                'ffmpeg',
-                '-y',
-                '-ss', str(t_start),
-                '-i', input_path,
-                '-t', str(duration),
-                '-c', 'copy',
-                output_path
-            ]
-            try:
-                subprocess.run(command, check=True)
-                print(f"Successfully cropped video: {output_path}")
-            except subprocess.CalledProcessError as e:
-                print(f"An error occurred: {e}")
-
-        crop_video_ffmpeg(video_path, video_path_crop, t_start, t_end)
-
+    if set(df["id"]) != {0, 1}:
+        raise ValueError(f"Expected both tracked landmarks in {csv_path}")
+    times = [np.sort(df.loc[df.id == i, "time_sec"].to_numpy()) for i in (0, 1)]
+    if (len(times[0]) < 2 or not np.array_equal(*times)
+            or not np.allclose(np.diff(times[0]), 0.2)
+            or not np.isfinite(df[["x", "y"]].to_numpy()).all()):
+        raise ValueError(f"Expected matching finite tracks at 5 Hz in {csv_path}")
     df["t_local"] = df["time_sec"] - t_start
 
-    cap = cv2.VideoCapture(video_path_crop)
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        raise OSError(f"Cannot open {video_path}. Supply both original trim videos with --video-dir.")
+    if not np.isclose(cap.get(cv2.CAP_PROP_FPS), video_fps):
+        raise ValueError(f"Expected a {video_fps} fps source for {video_path}")
+    first_frame = round(t_start * video_fps)
+    n_frames = round((t_end - t_start) * video_fps)
+    if (first_frame < 0 or first_frame + n_frames > cap.get(cv2.CAP_PROP_FRAME_COUNT)
+            or not cap.set(cv2.CAP_PROP_POS_FRAMES, first_frame)):
+        raise ValueError(f"Source does not cover the selected interval in {csv_path}")
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
+    if (width, height) != (2000, 2000):
+        raise ValueError("Expected 2000 x 2000 pixel recordings")
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     out = cv2.VideoWriter(output_path, fourcc, video_fps, (width, height))
     out_traj = cv2.VideoWriter(trajectory_only_path, fourcc, video_fps, (width, height))
+
+    if not out.isOpened() or not out_traj.isOpened():
+        raise OSError(f"Cannot create video outputs for {output_path}")
 
     # color map
     colors = {
@@ -56,8 +54,6 @@ def overlay_trajectories(csv_path, video_path, output_path,
     }
 
     df_ids = {i: df[df["id"] == i].sort_values("t_local") for i in df["id"].unique()}
-
-    n_frames = int((t_end - t_start) * video_fps)
 
     interp_data = {}
     frame_times = np.linspace(0, (n_frames - 1) / video_fps, n_frames)
@@ -71,7 +67,8 @@ def overlay_trajectories(csv_path, video_path, output_path,
 
     for frame_idx in range(n_frames):
         ret, frame = cap.read()
-        if not ret: break
+        if not ret:
+            raise OSError(f"Missing frame {first_frame + frame_idx} in {video_path}")
         traj_frame = np.full((height, width, 3), 255, dtype=np.uint8)
 
         for id_val, coords in interp_data.items():
@@ -95,7 +92,6 @@ def overlay_trajectories(csv_path, video_path, output_path,
         last_frame = frame.copy()
         
     if last_frame is not None:
-        final_overlay = last_frame.copy()
         for id_val, coords in interp_data.items():
             id_final_overlay = last_frame.copy()
         
@@ -105,7 +101,7 @@ def overlay_trajectories(csv_path, video_path, output_path,
                 
             cv2.addWeighted(id_final_overlay, alpha_value, last_frame, 1 - alpha_value, 0, last_frame)
 
-        cv2.imwrite(csv_path.replace("csv", "png"), last_frame)
+        cv2.imwrite(output_path.replace("_overlay.mp4", ".png"), last_frame)
 
     cap.release()
     out.release()
@@ -128,33 +124,22 @@ def overlay_trajectories(csv_path, video_path, output_path,
             subprocess.run(command, check=True)
             print(f"Video resized successfully to {target_width}x{target_height}")
         except subprocess.CalledProcessError as e:
-            print(f"Error during resizing: {e}")
+            raise RuntimeError(f"Error during resizing: {e}") from e
     
     resize_video_ffmpeg(output_path, output_path.replace(".mp4", "_reduced.mp4"), 800, 800)
     resize_video_ffmpeg(trajectory_only_path, trajectory_only_path.replace(".mp4", "_reduced.mp4"), 800, 800)
 
 
 # Configuration
-video_fps = 60
-trail_sec = 5.0
-fold_path = "trajectory_visualization/"
-
-# List of CSV files to process
-csv_files = [
-    "Cop_for_FM_220522_01.csv",
-    "Cop_for_F_220522_01.csv"
-]
-
-video_files = [
-    "original_video/Cop_for_FM_220522_01_trim.mp4",
-    "original_video/Cop_for_F_220522_01_trim.mp4"
-]
-
-for i in range(len(csv_files)):
-    csv_path = os.path.join(fold_path, csv_files[i])
-    video_path = os.path.join(fold_path, video_files[i])
-    output_path = csv_path.replace(".csv", "_overlay.mp4")    
-    print(f"Processing: {csv_path}...")
-    overlay_trajectories(csv_path = csv_path, video_path = video_path, output_path = output_path, crop=True)
-
-
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--video-dir", default="trajectory_visualization/original_video")
+    parser.add_argument("--output-dir", default="output/video")
+    args = parser.parse_args()
+    os.makedirs(args.output_dir, exist_ok=True)
+    for name in ("Cop_for_FM_220522_01", "Cop_for_F_220522_01"):
+        csv_path = os.path.join("trajectory_visualization", name + ".csv")
+        video_path = os.path.join(args.video_dir, name + "_trim.mp4")
+        output_path = os.path.join(args.output_dir, name + "_overlay.mp4")
+        print(f"Processing: {csv_path}...")
+        overlay_trajectories(csv_path, video_path, output_path)
