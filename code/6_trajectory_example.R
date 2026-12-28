@@ -8,6 +8,7 @@
 # library ----
 {
   library(ggplot2)
+  source("code/source.R")
   library(Rcpp)
   library(tidyverse)
   load("output/model_fit/sim_model_fit.rda")
@@ -78,7 +79,7 @@
   
   # plot trajectories
   p <- traj_plot(df_temp, r_min, r_max)
-  ggsave("output/pair_trajectory.pdf", plot = p,
+  save_panel("output/pair_trajectory.pdf", plot = p,
          width = 2.5, height = 2.5,
          device = cairo_pdf, family = "Arial")
   
@@ -114,7 +115,7 @@
   r_min <- 1020 + shift_v
   r_max <- 1070 + shift_v
   traj_plot(df_temp, r_min, r_max)
-  ggsave("output/single_trajectory.pdf", plot = traj_plot(df_temp, r_min, r_max),
+  save_panel("output/single_trajectory.pdf", plot = traj_plot(df_temp, r_min, r_max),
          width = 2.5, height = 2.5,
          device = cairo_pdf, family = "Arial")
   

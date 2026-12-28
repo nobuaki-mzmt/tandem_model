@@ -102,7 +102,7 @@ dir.create("output/model_fit", recursive = TRUE, showWarnings = FALSE)
     theme_classic(base_size =  12) +
     theme(aspect.ratio = 1, axis.ticks.x = element_blank())+
     facet_wrap(~focal_species)
-  ggsave(filename = sprintf("output/model_fit/modelfit_best_lambda.pdf"),
+  save_panel(filename = sprintf("output/model_fit/modelfit_best_lambda.pdf"),
          device = cairo_pdf, family = "Arial",
          width = 6, height = 3)
   
@@ -209,7 +209,7 @@ dir.create("output/model_fit", recursive = TRUE, showWarnings = FALSE)
   
   p
   
-  ggsave(plot = p, filename = "output/model_fit/modelfit_SA_lambda.pdf",
+  save_panel(plot = p, filename = "output/model_fit/modelfit_SA_lambda.pdf",
          device = cairo_pdf, family = "Arial",
          width = 4, height = 2)  
 }
@@ -264,7 +264,7 @@ dir.create("output/model_fit", recursive = TRUE, showWarnings = FALSE)
   p3 <- example_plot(df_L, lambda = 0.5, bl = bl, r_min = r_min, r_max = r_max)
    p <- p1 + p2 + p3
   
-   ggsave(plot = p, filename = "output/model_fit/sim_traj_lambad.pdf",
+   save_panel(plot = p, filename = "output/model_fit/sim_traj_lambad.pdf",
           device = cairo_pdf, family = "Arial",
           width = 6, height = 2)
     
@@ -287,7 +287,7 @@ dir.create("output/model_fit", recursive = TRUE, showWarnings = FALSE)
   p2 <- example_plot(df_L, lambda = best_lambda, bl = bl, r_min = r_min, r_max = r_max)
 
   p <- p1+p2
-  ggsave(plot = p, filename = "output/model_fit/sim_traj.pdf",
+  save_panel(plot = p, filename = "output/model_fit/sim_traj.pdf",
          device = cairo_pdf, family = "Arial",
          width = 5, height = 3)
   

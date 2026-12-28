@@ -118,7 +118,7 @@ summarize_te <- function(df_te) {
       ggplot2::facet_grid(focal_species ~ type, labeller = ggplot2::as_labeller(all_label)) +
       ggplot2::labs(x = "Net effective TE (bits per step)", y = NULL) +
       ggplot2::theme_bw(base_size = 10)
-    ggplot2::ggsave(file.path(out_dir, "transfer_entropy.pdf"), plot = p,
+    save_panel(file.path(out_dir, "transfer_entropy.pdf"), plot = p,
                     device = grDevices::cairo_pdf, width = 7.5, height = 4.5)
   }
 }

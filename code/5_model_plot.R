@@ -48,7 +48,7 @@
             strip.text = element_text(face = "italic", size = 8),
             strip.background = element_blank())  
     
-  ggsave(file.path(out_dir, "modelanalysis_dis_ratio.pdf"),
+  save_panel(file.path(out_dir, "modelanalysis_dis_ratio.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 4)
   
@@ -435,7 +435,7 @@
       strip.text.y.left = element_text(face = "italic", size = 8, angle = 90),
       strip.text.x.bottom = element_text(face = "plain", size = 8),
     )
-  ggsave(file.path(out_dir, "pause_patterns.pdf"), plot = p_prop,
+  save_panel(file.path(out_dir, "pause_patterns.pdf"), plot = p_prop,
          device = cairo_pdf, family = "Arial", width = 4, height = 4)
   write.csv(df_prop, file.path(out_dir, "pause_proportions.csv"), row.names = FALSE)
 

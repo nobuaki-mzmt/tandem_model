@@ -62,3 +62,13 @@ data_prep <- function(folder = "data_fmt/stan_traj") {
   if (anyDuplicated(ids)) stop("Duplicate recording ID: ", ids[anyDuplicated(ids)])
   data.table::rbindlist(tracks)
 }
+
+# Export editable artwork without changing jitter or the analysis random stream.
+save_panel <- function(filename, plot = ggplot2::last_plot(), width, height, ...) {
+  svg_file <- paste0(tools::file_path_sans_ext(filename), ".svg")
+  withr::with_preserve_seed(
+    ggplot2::ggsave(svg_file, plot = plot, width = width, height = height,
+                    device = svglite::svglite)
+  )
+  ggplot2::ggsave(filename, plot = plot, width = width, height = height, ...)
+}

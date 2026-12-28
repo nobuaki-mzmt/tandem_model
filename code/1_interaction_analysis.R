@@ -79,7 +79,7 @@
             panel.grid = element_blank(),
             strip.text = element_text(face = "italic", size = 8),
             strip.background = element_blank())  
-    ggsave(file.path(out_dir, "discomp_termite_tandem.pdf"),
+    save_panel(file.path(out_dir, "discomp_termite_tandem.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 2.5)
     
@@ -110,7 +110,7 @@
         strip.text = element_text(face = "italic", size = 8),
         strip.background = element_blank()
       )
-    ggsave(file.path(out_dir, "discomp_termite_solo.pdf"),
+    save_panel(file.path(out_dir, "discomp_termite_solo.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 2.5)
   }
@@ -142,7 +142,7 @@
         strip.text = element_text(face = "italic", size = 8),
         strip.background = element_blank()
       )
-    ggsave(file.path(out_dir, "discomp_termite_tandem_ind.pdf"),
+    save_panel(file.path(out_dir, "discomp_termite_tandem_ind.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 2.5)
     ggsave(file.path(out_dir, "discomp_termite_tandem_ind.png"),
@@ -239,7 +239,7 @@
         strip.background = element_blank()
       )
     
-    ggsave(file.path(out_dir, "discomp_ant_tandem_ind.pdf"),
+    save_panel(file.path(out_dir, "discomp_ant_tandem_ind.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 7.5)
     
@@ -529,7 +529,7 @@
       labs(x = "Step length (body length)", y = "", fill = "") +
       scale_fill_manual(values = c("ante" = "#1B7837", "post" = "#D8B58A"))
     
-    ggsave(plot = p, filename = sprintf(file.path(out_dir, "step_length_distribution_%s.pdf"), species_name),
+    save_panel(plot = p, filename = sprintf(file.path(out_dir, "step_length_distribution_%s.pdf"), species_name),
            device = cairo_pdf, family = "Arial",
            width = 3, height = 3)
     
@@ -549,7 +549,7 @@
       geom_vline(xintercept = cutoff, linetype = 2, alpha= 0.6) +
       labs(x = "Step length (body length)", y = "", fill = "")
       
-    ggsave(plot = p, filename = sprintf(file.path(out_dir, "step_length_distribution_all_%s.png"), species_name),
+    save_panel(plot = p, filename = sprintf(file.path(out_dir, "step_length_distribution_all_%s.png"), species_name),
            width = 5, height = 8)
   }
   step_dist_plot("Ret_spe")
@@ -589,7 +589,7 @@
         strip.text         = element_text(face = "bold.italic")
       )
     
-   ggsave(plot = p_prop, filename = file.path(out_dir, "pause_patterns.pdf"),
+   save_panel(plot = p_prop, filename = file.path(out_dir, "pause_patterns.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 4)
     
@@ -634,7 +634,7 @@
       facet_wrap(~type) +
       plot_aug
       
-    ggsave(filename = file.path(out_dir, "pause_asymmetry_Cop_for.pdf"),
+    save_panel(filename = file.path(out_dir, "pause_asymmetry_Cop_for.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
     
@@ -647,7 +647,7 @@
       facet_wrap(~group) +
       plot_aug
       
-    ggsave(filename = file.path(out_dir, "pause_asymmetry_Ret_spe.pdf"),
+    save_panel(filename = file.path(out_dir, "pause_asymmetry_Ret_spe.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
   }
@@ -682,7 +682,7 @@
       facet_wrap(~type) +
       plot_aug
     
-    ggsave(filename = file.path(out_dir, "pause_anglechange_Cop_for.pdf"),
+    save_panel(filename = file.path(out_dir, "pause_anglechange_Cop_for.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
     
@@ -693,7 +693,7 @@
       facet_wrap(~type) +
       plot_aug
 
-    ggsave(filename = file.path(out_dir, "pause_anglechange_Ret_spe.pdf"),
+    save_panel(filename = file.path(out_dir, "pause_anglechange_Ret_spe.pdf"),
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
   }
@@ -832,7 +832,7 @@
       strip.background   = element_blank(),
       strip.text         = element_text(face = "bold.italic")
     )
-  ggsave(file.path(out_dir, "tandem_duration.pdf"),
+  save_panel(file.path(out_dir, "tandem_duration.pdf"),
          device = cairo_pdf, family = "Arial",
          width = 5, height = 3)
 }
