@@ -14,13 +14,11 @@
   library(stringr)
   library(broom)
   library(slider)
-  library(RTransferEntropy)
   library(lme4)
   library(car)
   library(multcomp)
   library(ggplot2)
   library(ggridges)
-  library(progressr)
   source("code/source.R")
   cutoff <- pause_cutoff
   out_dir <- file.path("output", "empirical")
@@ -338,8 +336,7 @@
       )
   }
   
-  # remove short tandem events (less than 600 sec)
-  pair_thresh <- 600
+  # duration of continuous events for Fig. S12
   {
     df_tandem <- df_pause |>
       group_by(name) |>
@@ -354,16 +351,7 @@
         duration = (n() * 0.2),   # each row = 0.2 s time step
         .groups = "drop"
       )
-    
-    valid_events <- df_pair_dur |>
-      filter(duration >= 600) |>
-      pull(pair_event)
-    
-    df_tandem <- df_tandem |>
-      filter(pair_event %in% valid_events)
-    
   }
-
 }
 
 # path smoothness
@@ -847,260 +835,4 @@
   ggsave(file.path(out_dir, "tandem_duration.pdf"),
          device = cairo_pdf, family = "Arial",
          width = 5, height = 3)
-}
-
-# transfer entropy ----
-if (isTRUE(getOption("tandem.legacy_te", FALSE))) {
-  # transfer entropy with lag = 1
-  {
-    # calc
-    if(F){
-      calc_te <- function(df, var_ante, var_post) {
-        print(paste(df$name[1], var_ante, var_post))
-        te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
-                               nboot = 100, quiet = T)
-        data.frame(
-          te_ante_post = te$coef[1,2], 
-          te_post_ante = te$coef[2,2]
-        )
-      }
-      
-      df_tandem|>colnames()
-      df_tandem |> filter(type == "solo") |> pull(name) |> unique()
-      df_tandem |> group_by(species, type, pair_event) |> summarise(count = n()) |> group_by(species, type) |> summarise(min = min(count), count = n())
-      
-      ante_vals <- c("x0", "y0", "ante_theta_prev", "ante_pause", "ante_step", "ante_direction_change")
-      post_vals <- c("x1", "y1", "post_theta_prev", "post_pause", "post_step", "post_direction_change")
-      combos <- data.frame(ante = ante_vals, post = post_vals)
-      all_te_results <- combos %>%
-        pmap_dfr(function(ante, post) {
-          df_tandem %>%
-            group_by(species, type, pair_event) %>%
-            group_modify(~ calc_te(.x, ante, post)) %>%
-            mutate(ante_var = ante, post_var = post)
-        })
-      
-      save(all_te_results, file = "data_fmt/te_results.rda")
-    }
-    
-    # plot
-    {
-      load("data_fmt/te_results.rda")
-      
-      plot_aug <- list(
-        scale_y_continuous(breaks = c(-0.1, 0, 0.1, 0.2), labels = c(-0.1, 0, 0.1, 0.2)),
-        facet_wrap(~type),
-        geom_hline(yintercept = 0, linetype = 2),
-        theme_bw(base_size = 10),
-        labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") ,
-        theme(aspect.ratio = 4,
-              panel.grid = element_blank(),
-              strip.placement = "outside",
-              strip.background = element_blank())
-      )
-      
-      all_te_results %>% filter(species == "Cop_for") |>
-        ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
-        geom_jitter(alpha = 0.1, width = 0.1) +
-        stat_summary(fun.data = mean_cl_normal)+
-        coord_flip(ylim = c(-0.1, 0.2)) +
-        plot_aug
-        
-      ggsave("output/transfer_entropy_Cop_for.pdf", 
-             device = cairo_pdf, family = "Arial",
-             width = 6, height = 5)
-      
-      all_te_results %>% filter(species == "Ret_spe") |>
-        ggplot(aes(x = ante_var, y = te_ante_post - te_post_ante)) +
-        geom_jitter(alpha = 0.1, width = 0.1) +
-        stat_summary(fun.data = mean_cl_normal)+
-        coord_flip(ylim = c(-0.1, 0.25)) +
-        plot_aug
-      
-      ggsave("output/transfer_entropy_Ret_spe.pdf", 
-             device = cairo_pdf, family = "Arial",
-             width = 6, height = 5)
-    }
-    
-    # stat
-    {
-      res <- all_te_results %>%
-        mutate(treat = paste(ante_var, post_var),
-               te_diff = te_ante_post - te_post_ante) |>
-        group_by(treat, species, type) |>
-        reframe(tidy(t.test(te_diff, alternative = "greater", mu = 0)))
-      
-      res <- res |> mutate(
-        estimate = round(estimate, 3),
-        statistic   = round(statistic  , 3),
-        p.value = round(  p.value, 3)  ) |>
-        dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
-      
-      write.table(res, "output/transfer_entropy_ttest.csv", sep=",", row.names=FALSE)
-      
-      
-      all_te_results  %>%
-        mutate(treat = paste(ante_var, post_var),
-               te_diff = te_ante_post - te_post_ante) |>
-        group_by(treat, species) |>
-        reframe(tidy(t.test(te_diff~type)))|> mutate(
-          estimate = round(estimate, 3),
-          statistic   = round(statistic  , 3),
-          p.value = round(  p.value, 3)  ) |>
-        dplyr::select(treat, species, estimate, statistic, p.value, parameter, method, alternative)
-    }
-  }
-  
-  # check lag > 1
-  {
-    # calc
-    if(F){
-      calc_te_lagged <- function(df, lags, var_ante, var_post) {
-        print(paste(df$name[1], var_ante, var_post))
-        map_dfr(lags, function(l) {
-          te <- transfer_entropy(as.numeric(df[[var_ante]]), 
-                                 as.numeric(df[[var_post]]),
-                                 lx = l, ly = l, nboot = 0, quiet = T)
-          data.frame(
-            lag = l,
-            te_ante_post = te$coef[1, 1], 
-            te_post_ante = te$coef[2, 1]
-          )
-        })
-      }
-      
-      combos <- data.frame(ante = ante_vals, post = post_vals)
-      
-      handlers(global = TRUE)
-      
-      with_progress({
-        p <- progressor(steps = nrow(combos))
-        
-        all_te_results_lag <- combos %>%
-          pmap_dfr(function(ante, post) {
-            
-            res <- df_tandem %>%
-              group_by(species, type, pair_event) %>%
-              group_modify(~ {
-                calc_te_lagged(.x, lags = 1:10, ante, post)
-              }) %>%
-              mutate(ante_var = ante, post_var = post)
-            
-            p()
-            return(res)
-          })
-      })
-      te_lag_results <- all_te_results_lag
-      save(te_lag_results, file = "data_fmt/te_results_lag.rda")
-    }
-    
-    # 2026-05-01 11:35
-    load("data_fmt/te_results_lag.rda")
-    
-    # plot
-    te_lag_results <- te_lag_results %>% 
-      mutate( te_diff = te_ante_post - te_post_ante)
-    
-    te_lag_sum <- te_lag_results |> group_by(lag, species, type, ante_var) |>
-      summarise( te_ante_post  = mean(te_ante_post ),
-                 te_post_ante  = mean(te_post_ante ),
-                 te_diff  = mean(te_diff )
-      ) |> ungroup()
-    
-    ggplot(te_lag_sum, aes(x =lag, y = te_diff, col = ante_var)) +
-      geom_point()+
-      scale_y_continuous(limits = c(-0.1, 0.15), breaks = c(-0.1, 0, 0.1), labels = c(-0.1, 0, 0.1))+
-      scale_color_brewer(palette = "Dark2") +
-      geom_hline(yintercept = 0, linetype = 2) +
-      theme_classic(base = 9) +
-      theme(aspect.ratio = 1) +
-      labs(x = "Lag", y = "Net Transfer Entropy") +
-      facet_wrap(type~species)
-    
-    ggsave(filename = "output/transfer_entropy_lags.pdf", 
-           device = cairo_pdf, family = "Arial",
-           width = 5, height = 4)
-  }
-  
-  # directional change and pausing
-  {
-    # data
-    if(F){
-      # calc
-      calc_te <- function(df, var_ante, var_post) {
-        print(paste(df$name[1], var_ante, var_post))
-        te <- transfer_entropy(as.numeric(df[[var_ante]]), as.numeric(df[[var_post]]),
-                               nboot = 500, quiet = T)
-        data.frame(
-          te_ante_post = te$coef[1,2], 
-          te_post_ante = te$coef[2,2]
-        )
-      }
-        
-      ante_vals <- c("ante_direction_change", "ante_pause")
-      post_vals <- c("post_pause", "post_direction_change")
-      combos <- data.frame(ante = ante_vals, post = post_vals)
-      te_pause_curve_results <- combos %>%
-        pmap_dfr(function(ante, post) {
-          df_tandem %>%
-            group_by(species, type, pair_event) %>%
-            group_modify(~ calc_te(.x, ante, post)) %>%
-            mutate(ante_var = ante, post_var = post)
-        })
-      
-      save(te_pause_curve_results, file = "data_fmt/te_pause_curve.rda")
-    }
-    
-    load("data_fmt/te_pause_curve.rda")
-    
-    te_pause_curve_results <- te_pause_curve_results %>%  mutate(treat = paste(ante_var, post_var),
-                               te_diff = te_ante_post - te_post_ante)
-    te_pause_curve_results |>
-      ggplot(aes(x = treat, y = te_diff)) +
-      geom_jitter(alpha = 0.1, width = 0.1) +
-      stat_summary()+
-      coord_flip(ylim = c(-0.1, 0.15)) +
-      scale_y_continuous(breaks = c(-0.1, 0, 0.1), labels = c(-0.1, 0, 0.1))+
-      facet_wrap(species~type)+
-      geom_hline(yintercept = 0, linetype = 2) +
-      theme_bw(base_size = 10) +
-      labs(x = "Net Transfer Entropy (Ante->Post - Post->Ante)", y = "") +
-      theme(aspect.ratio = 1,
-            panel.grid = element_blank(),
-            strip.placement = "outside",
-            strip.background = element_blank())
-    
-    ggsave(filename = "output/transfer_entropy_pause-direction.pdf", 
-           device = cairo_pdf, family = "Arial",
-           width = 5, height = 4)
-    ggsave(filename = "output/transfer_entropy_pause-direction.png", 
-           width = 5, height = 4)
-    
-    
-    res <- te_pause_curve_results %>%
-      mutate(treat = paste(ante_var, post_var),
-             te_diff = te_ante_post - te_post_ante) |>
-      group_by(treat, species, type) |>
-      reframe(tidy(t.test(te_diff, alternative = "greater", mu = 0)))
-    
-    res <- res |> mutate(
-      estimate = round(estimate, 3),
-      statistic   = round(statistic  , 3),
-      p.value = round(  p.value, 3)  ) |>
-      dplyr::select(treat, species, type, estimate, statistic, p.value, parameter, method, alternative)
-    
-    te_pause_curve_results %>%
-      mutate(treat = as.factor(paste(ante_var, post_var))) |>
-      group_by(species, type) |>
-      reframe(
-        tidy(t.test(
-          te_diff[treat == levels(treat)[1]], 
-          te_diff[treat == levels(treat)[2]], 
-          paired = TRUE
-        ))
-      )|> mutate(
-        estimate = round(estimate, 3),
-        statistic   = round(statistic  , 3),
-        p.value = round(  p.value, 3)  )
-  }
 }
