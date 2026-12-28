@@ -625,12 +625,15 @@
              y = "Prop Anterior pause - Posterior move")
     )
     
+    # Use the same range on both axes so equality runs corner to corner.
+    axis_limits <- df_summary |> filter(species == "Cop_for") |>
+      with(range(n_FT / n_total, n_TF / n_total))
     ggplot(df_summary |> filter(species == "Cop_for"),
                 aes(x = n_FT / n_total, y = n_TF / n_total)) +
       geom_point() +
       scale_x_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
       scale_y_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
-      coord_fixed(ratio = 1) +
+      coord_fixed(ratio = 1, xlim = axis_limits, ylim = axis_limits) +
       facet_wrap(~type) +
       plot_aug
       
@@ -638,12 +641,15 @@
            device = cairo_pdf, family = "Arial",
            width = 4, height = 3)
     
+    # Use the same range on both axes so equality runs corner to corner.
+    axis_limits <- df_summary |> filter(species == "Ret_spe") |>
+      with(range(n_FT / n_total, n_TF / n_total))
     ggplot(df_summary |> filter(species == "Ret_spe"),
            aes(x = n_FT / n_total, y = n_TF / n_total)) +
       geom_point() +
       scale_x_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
       scale_y_continuous(transform = scales::transform_pseudo_log(sigma = 0.0005), breaks = c(0, 0.001, 0.01, 0.1)) +
-      coord_fixed(ratio = 1) +
+      coord_fixed(ratio = 1, xlim = axis_limits, ylim = axis_limits) +
       facet_wrap(~group) +
       plot_aug
       
