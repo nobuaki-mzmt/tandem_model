@@ -1,6 +1,7 @@
 /data_raw/
 /data_fmt/
 /output/
+/archive/
 /trajectory_visualization/
 /audit/
 /tmp/
